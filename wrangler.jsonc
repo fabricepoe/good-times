@@ -10,6 +10,11 @@
 		"enabled": true
 	},
 	"upload_source_maps": true,
+	// App ist unter good-times.<subdomain>.workers.dev erreichbar (geschützt per Cloudflare Access).
+	"workers_dev": true,
+	// Keine Preview-URLs: Sie würden dieselbe Produktionsdatenbank nutzen
+	// und bräuchten einen eigenen Zugriffsschutz.
+	"preview_urls": false,
 	"d1_databases": [
 		{
 			"binding": "DB",
