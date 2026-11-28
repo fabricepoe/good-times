@@ -30,3 +30,16 @@ INSERT OR IGNORE INTO project_tags (project_id, tag_id) VALUES
   ('p-poster', 't-design');
 
 INSERT OR IGNORE INTO settings (id, agency_name) VALUES (1, 'HelloNew');
+
+-- Beispiel-Einträge in der aktuellen Woche (Montag = date('now', 'weekday 1', '-7 days')).
+INSERT OR IGNORE INTO time_entries (id, user_id, project_id, date, duration_minutes, start_time, end_time, note, created_by, created_at) VALUES
+  ('e-1', 'u-admin', 'p-intern', date('now', 'weekday 1', '-7 days'), 240, NULL, NULL, 'Teammeeting und Planung', 'u-admin', unixepoch() * 1000),
+  ('e-2', 'u-admin', 'p-poster', date('now', 'weekday 1', '-7 days'), 150, '13:00', '15:30', 'Erste Entwürfe Poster', 'u-admin', unixepoch() * 1000 + 1),
+  ('e-3', 'u-admin', 'p-intern', date('now', 'weekday 1', '-6 days'), 210, NULL, NULL, NULL, 'u-admin', unixepoch() * 1000 + 2),
+  ('e-4', 'u-admin', 'p-poster', date('now', 'weekday 1', '-6 days'), 240, NULL, NULL, 'Feedbackrunde mit Kunde', 'u-admin', unixepoch() * 1000 + 3),
+  ('e-5', 'u-admin', 'p-poster', date('now', 'weekday 1', '-5 days'), 95, NULL, NULL, 'Reinzeichnung', 'u-admin', unixepoch() * 1000 + 4),
+  ('e-6', 'u-member', 'p-poster', date('now', 'weekday 1', '-7 days'), 300, NULL, NULL, 'Illustration', 'u-member', unixepoch() * 1000 + 5);
+
+INSERT OR IGNORE INTO time_entry_tags (time_entry_id, tag_id) VALUES
+  ('e-2', 't-design'),
+  ('e-4', 't-konzept');
