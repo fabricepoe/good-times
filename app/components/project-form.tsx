@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Form, Link, useFetcher, useNavigation } from "react-router";
 
-import { CloseIcon } from "~/components/icons";
+import { ChevronDownIcon, CloseIcon, SearchIcon } from "~/components/icons";
 import { ColorPicker, ErrorBox, Field, Section, btn, input } from "~/components/ui";
 import { colorDot } from "~/lib/colors";
-import { centsToInput, minutesToHoursInput } from "~/lib/money";
+import { centsToInput, formatEuro, minutesToHoursInput, parseEuroToCents } from "~/lib/money";
 
 export type ProjectFormDefaults = {
   name: string;
@@ -15,11 +15,15 @@ export type ProjectFormDefaults = {
   externalId: string;
   requireNote: boolean;
   hourlyRateCents: number | null;
-  members: { userId: string; hourlyRateCents: number | null }[];
+  /** Alle Projekt-Mitglieder; direct = einzeln zugewiesen (sonst nur über ein Team). */
+  members: { userId: string; hourlyRateCents: number | null; direct: boolean }[];
+  teamIds: string[];
   budgetType: "none" | "hours" | "money";
   budgetValue: number | null;
   categoryIds: string[];
 };
+
+type RateMode = "none" | "same" | "individual";
 
 type ClientOption = { id: string; name: string; color: string };
 type ClientResult = { ok: true; client: ClientOption } | { ok: false; error: string };
@@ -28,6 +32,7 @@ export function ProjectForm({
   defaults,
   clients: initialClients,
   users,
+  teams,
   categories,
   currentUserId,
   submitLabel,
@@ -37,6 +42,7 @@ export function ProjectForm({
   defaults: ProjectFormDefaults;
   clients: ClientOption[];
   users: { id: string; name: string }[];
+  teams: { id: string; name: string; memberIds: string[] }[];
   categories: { id: string; name: string; tags: { id: string; name: string }[] }[];
   currentUserId: string;
   submitLabel: string;
@@ -50,13 +56,39 @@ export function ProjectForm({
   const [clientId, setClientId] = useState(defaults.clientId);
   const [color, setColor] = useState(defaults.color);
   const [useClientColor, setUseClientColor] = useState(defaults.useClientColor);
-  const [members, setMembers] = useState(defaults.members);
+  const [directIds, setDirectIds] = useState(defaults.members.filter((m) => m.direct).map((m) => m.userId));
+  const [teamIds, setTeamIds] = useState(defaults.teamIds);
+
+  // Wer ist über welche ausgewählten Teams im Projekt?
+  const teamsByUser = new Map<string, string[]>();
+  for (const t of teams.filter((t) => teamIds.includes(t.id))) {
+    for (const u of t.memberIds) teamsByUser.set(u, [...(teamsByUser.get(u) ?? []), t.name]);
+  }
+  // Effektive Mitglieder in der Reihenfolge der Nutzerliste.
+  const members = users
+    .filter((u) => directIds.includes(u.id) || teamsByUser.has(u.id))
+    .map((u) => ({ userId: u.id, direct: directIds.includes(u.id), viaTeams: teamsByUser.get(u.id) ?? [] }));
   const [budgetType, setBudgetType] = useState(defaults.budgetType);
   const [categoryIds, setCategoryIds] = useState(defaults.categoryIds);
 
   const client = clients.find((c) => c.id === clientId);
   const userName = (id: string) => users.find((u) => u.id === id)?.name ?? "Unbekannt";
-  const addable = users.filter((u) => !members.some((m) => m.userId === u.id));
+
+  // Stundensatz-Modus aus den gespeicherten Werten ableiten.
+  const initialRateMode: RateMode = defaults.members.some((m) => m.hourlyRateCents != null)
+    ? "individual"
+    : defaults.hourlyRateCents != null
+      ? "same"
+      : "none";
+  const [rateMode, setRateMode] = useState<RateMode>(initialRateMode);
+  const [sameRate, setSameRate] = useState(centsToInput(defaults.hourlyRateCents));
+  const [memberRates, setMemberRates] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      defaults.members.map((m) => [m.userId, centsToInput(m.hourlyRateCents ?? defaults.hourlyRateCents)]),
+    ),
+  );
+  const sameRateCents = parseEuroToCents(sameRate);
+  const sameRateLabel = sameRateCents != null && !Number.isNaN(sameRateCents) ? formatEuro(sameRateCents) : "—";
 
   return (
     <Form method="post" className="flex flex-col gap-6">
@@ -127,73 +159,131 @@ export function ProjectForm({
 
       <Section
         title="Personen & Stundensätze"
-        description="Nur zugewiesene Personen können auf das Projekt buchen. Ein Personensatz überschreibt den Projektsatz. Geänderte Sätze gelten für alle bisherigen und künftigen Einträge – bereits versendete Exporte können abweichen."
+        description="Nur zugewiesene Personen können auf das Projekt buchen. Geänderte Sätze gelten für alle bisherigen und künftigen Einträge – bereits versendete Exporte können abweichen."
       >
-        <Field label="Projekt-Stundensatz (€)" hint="Gilt für alle ohne eigenen Satz. Leer lassen, wenn nicht abgerechnet wird.">
-          <input
-            name="hourlyRate"
-            inputMode="decimal"
-            defaultValue={centsToInput(defaults.hourlyRateCents)}
-            placeholder="z. B. 120"
-            className={`${input} max-w-40 font-mono`}
+        <div className="flex flex-wrap gap-2">
+          <MultiPicker
+            label={`${members.length} ${members.length === 1 ? "Person" : "Personen"}`}
+            searchPlaceholder="Personen suchen …"
+            options={users.map((u) => ({
+              id: u.id,
+              name: u.id === currentUserId ? `${u.name} (du)` : u.name,
+              lockedHint: !directIds.includes(u.id) && teamsByUser.has(u.id) ? `über ${teamsByUser.get(u.id)!.join(", ")}` : undefined,
+            }))}
+            selected={members.map((m) => m.userId)}
+            onChange={(ids) => setDirectIds(ids.filter((id) => directIds.includes(id) || !teamsByUser.has(id)))}
           />
-        </Field>
+          <MultiPicker
+            label={teamIds.length === 0 ? "Keine Teams" : `${teamIds.length} ${teamIds.length === 1 ? "Team" : "Teams"}`}
+            searchPlaceholder="Teams suchen …"
+            options={teams.map((t) => ({ id: t.id, name: t.name, hint: `${t.memberIds.length} Pers.` }))}
+            selected={teamIds}
+            onChange={setTeamIds}
+            emptyText="Noch keine Teams angelegt."
+          />
+        </div>
+        {teamIds.length > 0 && (
+          <p className="text-copy-13 -mt-2 text-gray-900">
+            Alle Mitglieder der gewählten Teams sind automatisch im Projekt – auch wer später ins Team kommt. Wer das Team verlässt, wird wieder entfernt.
+          </p>
+        )}
 
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label="Standard-Stundensatz">
+            <select
+              name="rateMode"
+              value={rateMode}
+              onChange={(e) => setRateMode(e.currentTarget.value as RateMode)}
+              className={`${input} w-60`}
+            >
+              <option value="none">Kein Stundensatz</option>
+              <option value="same">Gleich für alle</option>
+              <option value="individual">Individuelle Sätze</option>
+            </select>
+          </Field>
+          {rateMode === "same" && (
+            <Field label="Satz">
+              <span className="relative block">
+                <input
+                  name="hourlyRate"
+                  inputMode="decimal"
+                  required
+                  value={sameRate}
+                  onChange={(e) => setSameRate(e.currentTarget.value)}
+                  placeholder="0"
+                  aria-label="Stundensatz für alle"
+                  className={`${input} w-36 pr-12 text-right font-mono`}
+                />
+                <span className="text-label-13 pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-gray-700">€/h</span>
+              </span>
+            </Field>
+          )}
+        </div>
+
+        {teamIds.map((id) => (
+          <input key={id} type="hidden" name="teamId" value={id} />
+        ))}
         <div className="material-base divide-y divide-gray-alpha-400">
-          <div className="text-label-13 flex justify-between px-4 py-2 text-gray-900">
+          <div className="text-label-13 grid grid-cols-[1fr_9rem_2rem] items-center gap-3 px-4 py-2 text-gray-900">
             <span>
               {members.length} {members.length === 1 ? "Person" : "Personen"}
             </span>
-            <span>Eigener Satz (€)</span>
+            <span className="text-right">Stundensatz/h</span>
+            <span />
           </div>
           {members.map((m) => (
-            <div key={m.userId} className="flex items-center gap-3 px-4 py-2">
-              <input type="hidden" name="memberId" value={m.userId} />
-              <span className="text-label-14 flex-1">
-                {userName(m.userId)}
-                {m.userId === currentUserId && <span className="text-gray-900"> (du)</span>}
+            <div key={m.userId} className="grid grid-cols-[1fr_9rem_2rem] items-center gap-3 px-4 py-2">
+              {m.direct && <input type="hidden" name="memberId" value={m.userId} />}
+              <span className="text-label-14 flex flex-wrap items-center gap-x-2">
+                <span>
+                  {userName(m.userId)}
+                  {m.userId === currentUserId && <span className="text-gray-900"> (du)</span>}
+                </span>
+                {!m.direct && (
+                  <span className="text-label-12 rounded-full bg-gray-100 px-2 py-0.5 text-gray-900">
+                    über {m.viaTeams.join(", ")}
+                  </span>
+                )}
               </span>
-              <input
-                name={`rate_${m.userId}`}
-                inputMode="decimal"
-                defaultValue={centsToInput(m.hourlyRateCents)}
-                placeholder="Projektsatz"
-                aria-label={`Stundensatz ${userName(m.userId)}`}
-                className={`${input} w-32 font-mono`}
-              />
-              <button
-                type="button"
-                onClick={() => setMembers((list) => list.filter((x) => x.userId !== m.userId))}
-                aria-label={`${userName(m.userId)} entfernen`}
-                className="flex size-8 items-center justify-center rounded-base text-gray-900 hover:bg-gray-100"
-              >
-                <CloseIcon size={14} />
-              </button>
+              {rateMode === "individual" ? (
+                <span className="relative block">
+                  <input
+                    name={`rate_${m.userId}`}
+                    inputMode="decimal"
+                    value={memberRates[m.userId] ?? ""}
+                    onChange={(e) => {
+                      const value = e.currentTarget.value;
+                      setMemberRates((r) => ({ ...r, [m.userId]: value }));
+                    }}
+                    placeholder="—"
+                    aria-label={`Stundensatz ${userName(m.userId)}`}
+                    className={`${input} pr-8 text-right font-mono`}
+                  />
+                  <span className="text-label-13 pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-gray-700">€</span>
+                </span>
+              ) : (
+                <span className="text-label-14-mono text-right">
+                  {rateMode === "same" ? sameRateLabel : <span className="text-gray-700">—</span>}
+                </span>
+              )}
+              {m.direct ? (
+                <button
+                  type="button"
+                  onClick={() => setDirectIds((ids) => ids.filter((id) => id !== m.userId))}
+                  aria-label={`${userName(m.userId)} entfernen`}
+                  className="flex size-8 items-center justify-center rounded-base text-gray-900 hover:bg-gray-100"
+                >
+                  <CloseIcon size={14} />
+                </button>
+              ) : (
+                <span title="Über ein Team zugewiesen – zum Entfernen das Team abwählen." />
+              )}
             </div>
           ))}
           {members.length === 0 && (
             <p className="text-copy-14 px-4 py-3 text-gray-900">Noch niemand zugewiesen. Beim Anlegen wirst du automatisch hinzugefügt.</p>
           )}
         </div>
-
-        {addable.length > 0 && (
-          <select
-            value=""
-            aria-label="Person hinzufügen"
-            onChange={(e) => {
-              const userId = e.currentTarget.value;
-              if (userId) setMembers((list) => [...list, { userId, hourlyRateCents: null }]);
-            }}
-            className={`${input} max-w-xs`}
-          >
-            <option value="">+ Person hinzufügen …</option>
-            {addable.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
-              </option>
-            ))}
-          </select>
-        )}
       </Section>
 
       <Section title="Budget" description="Optional: ein Zeit- oder Geldbudget über die gesamte Projektlaufzeit.">
@@ -364,6 +454,114 @@ function NewClientInline({ onCreated }: { onCreated: (client: ClientOption) => v
       </div>
       <ColorPicker name="newClientColor" value={color} onChange={setColor} />
       {fetcher.data && !fetcher.data.ok && <ErrorBox>{fetcher.data.error}</ErrorBox>}
+    </div>
+  );
+}
+
+/** Mehrfachauswahl als Dropdown mit Suche und „Alle / Keine“ (für Personen und Teams). */
+function MultiPicker({
+  label,
+  searchPlaceholder,
+  options,
+  selected,
+  onChange,
+  emptyText = "Nichts gefunden.",
+}: {
+  label: string;
+  searchPlaceholder: string;
+  /** lockedHint: über ein Team gewählt – Häkchen fest, Hinweis daneben. */
+  options: { id: string; name: string; hint?: string; lockedHint?: string }[];
+  selected: string[];
+  onChange: (ids: string[]) => void;
+  emptyText?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const visible = options.filter((o) => o.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const toggle = (id: string) =>
+    onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
+  const lockedIds = options.filter((o) => o.lockedHint).map((o) => o.id);
+
+  return (
+    <div ref={ref} className="relative w-fit">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="text-label-14 flex h-9 items-center gap-6 rounded-base border border-gray-alpha-400 bg-background-100 px-3 hover:bg-gray-100"
+      >
+        {label}
+        <ChevronDownIcon size={14} className="text-gray-900" />
+      </button>
+      {open && (
+        <div className="material-menu absolute top-full left-0 z-20 mt-1 w-80 overflow-hidden">
+          <div className="flex items-center gap-2 border-b border-gray-alpha-400 pl-3 pr-2">
+            <SearchIcon className="text-gray-900" />
+            <input
+              autoFocus
+              value={query}
+              onChange={(e) => setQuery(e.currentTarget.value)}
+              onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+              placeholder={searchPlaceholder}
+              aria-label={searchPlaceholder}
+              className="text-label-14 h-10 min-w-0 flex-1 outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => onChange([...new Set([...selected, ...visible.map((o) => o.id)])])}
+              className="text-label-13 rounded-base px-2 py-1 text-blue-900 hover:bg-blue-100"
+            >
+              Alle
+            </button>
+            <button
+              type="button"
+              onClick={() => onChange(selected.filter((id) => lockedIds.includes(id) || !visible.some((o) => o.id === id)))}
+              className="text-label-13 rounded-base px-2 py-1 text-blue-900 hover:bg-blue-100"
+            >
+              Keine
+            </button>
+          </div>
+          <ul className="max-h-72 overflow-y-auto py-1">
+            {visible.map((o) => (
+              <li key={o.id}>
+                <label
+                  className={`text-label-14 flex items-center gap-2 px-3 py-2 ${
+                    o.lockedHint ? "cursor-default" : "cursor-pointer hover:bg-gray-100"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(o.id)}
+                    disabled={Boolean(o.lockedHint)}
+                    onChange={() => toggle(o.id)}
+                  />
+                  <span className="min-w-0 flex-1 truncate">{o.name}</span>
+                  {(o.lockedHint ?? o.hint) && (
+                    <span className="text-label-12 shrink-0 text-gray-900">{o.lockedHint ?? o.hint}</span>
+                  )}
+                </label>
+              </li>
+            ))}
+            {visible.length === 0 && <li className="text-copy-14 px-3 py-2 text-gray-900">{emptyText}</li>}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

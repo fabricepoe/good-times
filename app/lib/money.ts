@@ -1,5 +1,6 @@
 const euro = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" });
-const decimal = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 });
+// Ohne Tausenderpunkte, damit Eingabefelder eindeutig bleiben („5700“ statt „5.700“).
+const decimal = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2, useGrouping: false });
 
 /** 570000 → „5.700,00 €“ */
 export function formatEuro(cents: number) {
@@ -15,6 +16,8 @@ function parseDecimal(input: string) {
   let s = input.trim().replace(/[€\sh]/gi, "");
   if (s === "") return null;
   if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  // „5.700“ oder „1.234.567“ = deutsche Tausenderpunkte, kein Dezimalpunkt.
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
   const n = Number(s);
   return Number.isFinite(n) ? n : Number.NaN;
 }

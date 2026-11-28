@@ -169,9 +169,15 @@ export default function ProjectDetailPage({ loaderData, actionData }: Route.Comp
           )}
         </div>
         <div className="material-base p-4">
-          <div className="text-label-13 text-gray-900">Projekt-Stundensatz</div>
+          <div className="text-label-13 text-gray-900">Stundensatz</div>
           <div className="text-heading-24 mt-1 font-mono">
-            {d.canSeeMoney ? (project.hourlyRateCents != null ? formatEuro(project.hourlyRateCents) : "—") : "nicht sichtbar"}
+            {!d.canSeeMoney
+              ? "nicht sichtbar"
+              : project.hourlyRateCents != null
+                ? `${formatEuro(project.hourlyRateCents)} für alle`
+                : d.members.some((m) => m.hourlyRateCents != null)
+                  ? "Individuell"
+                  : "Kein Satz"}
           </div>
           {project.requireNote && <div className="text-label-13 mt-1 text-gray-900">Notiz beim Buchen erforderlich</div>}
         </div>
@@ -180,6 +186,11 @@ export default function ProjectDetailPage({ loaderData, actionData }: Route.Comp
       {/* Personen */}
       <section className="mt-6">
         <h2 className="text-heading-20">Zugewiesene Personen</h2>
+        {project.teams.length > 0 && (
+          <p className="text-copy-14 mt-1 text-gray-900">
+            Über {project.teams.length === 1 ? "Team" : "Teams"}: {project.teams.join(", ")} – deren Mitglieder sind automatisch dabei.
+          </p>
+        )}
         <div className="mt-3 flex flex-wrap gap-2">
           {d.members.map((m) => (
             <span key={m.userId} className="text-label-14 rounded-full border border-gray-alpha-400 px-3 py-1">

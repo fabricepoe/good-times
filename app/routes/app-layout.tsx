@@ -1,6 +1,6 @@
 import { NavLink, Outlet, useSubmit } from "react-router";
 
-import { ChartIcon, ClockIcon, FolderIcon, TagIcon, UsersIcon } from "~/components/icons";
+import { BuildingIcon, ChartIcon, ClockIcon, FolderIcon, TagIcon, UsersIcon } from "~/components/icons";
 import { RunningTimer } from "~/components/running-timer";
 import { getDb } from "~/db";
 import { requireUser } from "~/lib/auth.server";
@@ -24,7 +24,8 @@ export async function loader({ request }: Route.LoaderArgs) {
 const nav = [
   { to: "/", label: "Zeiterfassung", icon: ClockIcon, ready: true },
   { to: "/projekte", label: "Projekte", icon: FolderIcon, ready: true },
-  { to: "/kunden", label: "Kunden", icon: UsersIcon, ready: true },
+  { to: "/kunden", label: "Kunden", icon: BuildingIcon, ready: true },
+  { to: "/mitarbeiter", label: "Mitarbeiter & Teams", icon: UsersIcon, ready: true },
   { to: "/tags", label: "Tags", icon: TagIcon, ready: true },
   { to: "/reports", label: "Exporte (folgt)", icon: ChartIcon, ready: false },
 ];

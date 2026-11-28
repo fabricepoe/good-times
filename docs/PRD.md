@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | v0.3 (Monatsansicht, Tag-Kategorien) |
+| **Status** | v0.4 (Teams, Mitarbeiter-Seite) |
 | **Stand** | 28.11.2026 |
 | **Owner** | Fabrice Pöhlmann |
 | **Ziel-Release** | MVP |
@@ -24,7 +24,6 @@ Mitarbeiter der Agentur sollen ihre Arbeitszeit **täglich und minutengenau** au
 ### Nicht-Ziele (MVP)
 - Memories / automatische Aktivitätserfassung
 - Status-Feld („State“) an Einträgen
-- Teams
 - Dark Mode
 - CSV-Import bestehender Projekte
 - Mehrsprachigkeit (nur Deutsch)
@@ -101,7 +100,6 @@ Das Panel öffnet sich als Seitenpanel von rechts.
 - Der Startzeitpunkt wird serverseitig gespeichert. Der Timer läuft daher weiter, wenn man das Panel schließt, die Seite neu lädt oder das Gerät wechselt.
 - Ein laufender Timer ist global sichtbar (Kopfleiste und Block mit laufender Zeit) und von überall stoppbar.
 - Beim Stoppen wird die gemessene Zeit auf die bereits erfasste Dauer addiert und auf ganze Minuten gerundet.
-- Läuft ein Timer über Mitternacht oder länger als 12 h, fragt die App beim nächsten Öffnen nach, ob die Zeit stimmt.
 
 ### 3.4 Projekte
 
@@ -128,11 +126,16 @@ Das Panel öffnet sich als Seitenpanel von rechts.
 - **Notiz beim Buchen erforderlich** (Checkbox).
 
 *Personen & Stundensätze*
-- Zugewiesene Personen (Mehrfachauswahl). Der Ersteller ist automatisch zugewiesen.
+- **Personen** und **Stundensätze** werden unabhängig voneinander eingestellt.
+- **Personen:** Mehrfachauswahl als Dropdown mit Suche und „Alle / Keine“ („3 Personen ▾“). Der Ersteller ist automatisch zugewiesen.
+- **Teams:** Mehrfachauswahl als Dropdown mit Suche und „Alle / Keine“ („1 Team ▾“). Alle aktiven Mitglieder eines gewählten Teams sind automatisch im Projekt – auch wer später ins Team kommt. Wer das Team verlässt (oder deaktiviert wird), wird wieder entfernt, sofern er nicht zusätzlich einzeln zugewiesen ist.
+- In der Personen-Liste des Projekts sind über ein Team zugewiesene Personen markiert („über Design“) und lassen sich nur über das Team entfernen.
 - **Nur zugewiesene Personen können auf das Projekt buchen.**
-- **Projekt-Stundensatz** (optional, EUR).
-- **Personen-Stundensatz** (optional, je zugewiesener Person). Er überschreibt den Projektsatz.
-- Wirksamer Satz eines Eintrags: Personen-Satz, sonst Projekt-Satz, sonst keiner.
+- **Standard-Stundensatz** (Auswahl):
+  - **Kein Stundensatz:** keine Beträge.
+  - **Gleich für alle:** ein Satz (€/h) für alle zugewiesenen Personen; die Tabelle zeigt ihn je Person nur an.
+  - **Individuelle Sätze:** je Person ein eigener Satz in der Tabelle; leer = für diese Person kein Betrag.
+- Wechselt man den Modus, bleiben die eingegebenen Werte im Formular erhalten, gespeichert wird nur der gewählte Modus.
 - **Satzänderungen wirken auf alle Einträge des Projekts**, auch rückwirkend. Beträge werden nicht am Eintrag gespeichert, sondern immer aus Dauer × aktuellem wirksamem Satz berechnet.
 - Hinweis im UI beim Ändern eines Satzes: „Der neue Satz gilt für alle bisherigen und künftigen Einträge. Bereits versendete Exporte können abweichen.“
 
@@ -195,9 +198,13 @@ Das Panel öffnet sich als Seitenpanel von rechts.
 - Admins setzen eine **globale Sperre** mit Stichtag (z. B. „bis einschließlich 31.10.2026“). Sie gilt für alle Projekte und alle Mitarbeiter.
 - In gesperrten Zeiträumen können Einträge nicht angelegt, geändert oder gelöscht werden. Admins können die Sperre aufheben.
 
-### 3.9 Nutzerverwaltung (Admin)
-- Nutzer einladen bzw. anlegen (Name, E-Mail, Rolle), deaktivieren statt löschen.
+### 3.9 Mitarbeiter & Teams (Admin)
+- Eigene Seite in der Seitennavigation (Personen-Icon; Kunden haben ein Gebäude-Icon).
+- **Mitarbeiter:** anlegen und bearbeiten (Name, E-Mail, Rolle, Teams), deaktivieren statt löschen. Es bleibt immer mindestens ein aktiver Admin; man kann sich nicht selbst deaktivieren.
+- **Teams:** anlegen, umbenennen, Mitglieder wählen, archivieren. Pro Team sichtbar: Anzahl Personen und Projekte.
+- Änderungen an Teams wirken sofort auf alle Projekte, denen das Team zugewiesen ist.
 - Deaktivierte Nutzer bleiben in Einträgen und Exporten sichtbar.
+- Mitarbeiter sehen die Seite nur lesend.
 
 ### 3.10 Authentifizierung
 - **Offen.** Für den MVP wird die einfachste tragfähige Lösung gewählt. Kandidaten:
@@ -258,10 +265,14 @@ projects         id, client_id, name, color, use_client_color, description,
                  external_id (= Angebot Nr.), require_note, hourly_rate_cents,
                  budget_type(none|hours|money), budget_value,
                  archived_at, created_by, created_at
-project_members  project_id, user_id, hourly_rate_cents (nullable = Projektsatz)
+project_members  project_id, user_id, hourly_rate_cents (nullable = Projektsatz),
+                 direct (true = einzeln zugewiesen, false = nur über Team)
 tag_categories   id, name, archived_at, created_at
 tags             id, name, category_id, archived_at
 project_tag_categories  project_id, category_id
+teams            id, name, archived_at, created_at
+team_members     team_id, user_id
+project_teams    project_id, team_id
 time_entries     id, user_id, project_id, date, duration_minutes,
                  start_time, end_time (nullable), note,
                  timer_started_at (nullable),
@@ -320,6 +331,9 @@ settings         locked_until (Datum, nullable), agency_logo, updated_by, update
 | Schnelles Ausfüllen | Zuletzt genutzte Projekte oben im Dropdown |
 | Tags | Workspace-Tags in Kategorien; Projekte bekommen Kategorien zugewiesen (28.11.2026) |
 | Bezeichnung | „Angebot Nr.“ statt „Externe ID“ (28.11.2026) |
+| Stundensätze | Personen und Sätze getrennt; Modus kein / gleich für alle / individuell (28.11.2026) |
+| Teams | Teams auf eigener Seite; Team im Projekt = alle Mitglieder automatisch dabei (28.11.2026) |
+| Lange Timer | Keine Rückfrage bei Timern über Mitternacht oder > 12 h – nicht benötigt (28.11.2026) |
 
 ### Noch offen
 
@@ -338,7 +352,6 @@ Rückwirkende Satzänderungen und die globale Sperre spielen zusammen: Eine Satz
 
 - SSO und Login-Ausbau
 - Dark Mode
-- Teams und Team-Zuweisung zu Projekten
 - CSV-Import von Projekten und Kunden
 - Dashboard und Reports (Auslastung pro Mitarbeiter, Soll/Ist-Arbeitszeit)
 - Wiederkehrende Budgets und Budget-Benachrichtigungen

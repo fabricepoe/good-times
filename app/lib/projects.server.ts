@@ -4,8 +4,9 @@ import { getDb, schema } from "~/db";
 import type { CurrentUser } from "~/lib/auth.server";
 import { PROJECT_COLORS } from "~/lib/colors";
 import { amountCents, parseEuroToCents, parseHoursToMinutes } from "~/lib/money";
+import { teamUserIdsForProject } from "~/lib/people.server";
 
-const { clients, projectMembers, projectTagCategories, projects, tagCategories, tags, timeEntries, timeEntryTags, users } = schema;
+const { clients, projectMembers, projectTagCategories, projectTeams, projects, tagCategories, tags, teams, timeEntries, timeEntryTags, users } = schema;
 
 type Db = ReturnType<typeof getDb>;
 
@@ -229,7 +230,11 @@ export async function getProjectForEdit(db: Db, id: string) {
   if (!project) return null;
   const [members, categories] = await Promise.all([
     db
-      .select({ userId: projectMembers.userId, hourlyRateCents: projectMembers.hourlyRateCents })
+      .select({
+        userId: projectMembers.userId,
+        hourlyRateCents: projectMembers.hourlyRateCents,
+        direct: projectMembers.direct,
+      })
       .from(projectMembers)
       .where(eq(projectMembers.projectId, id)),
     db
@@ -237,7 +242,13 @@ export async function getProjectForEdit(db: Db, id: string) {
       .from(projectTagCategories)
       .where(eq(projectTagCategories.projectId, id)),
   ]);
-  return { project, members, categoryIds: categories.map((c) => c.categoryId) };
+  const teamRows = await db.select({ teamId: projectTeams.teamId }).from(projectTeams).where(eq(projectTeams.projectId, id));
+  return {
+    project,
+    members,
+    teamIds: teamRows.map((t) => t.teamId),
+    categoryIds: categories.map((c) => c.categoryId),
+  };
 }
 
 export async function getProjectDetail(
@@ -260,6 +271,12 @@ export async function getProjectDetail(
     .where(eq(projectMembers.projectId, id))
     .orderBy(asc(users.name));
   const rateByUser = new Map(members.map((m) => [m.userId, m.hourlyRateCents ?? project.hourlyRateCents]));
+  const projectTeamNames = await db
+    .select({ name: teams.name })
+    .from(projectTeams)
+    .innerJoin(teams, eq(projectTeams.teamId, teams.id))
+    .where(and(eq(projectTeams.projectId, id), isNull(teams.archivedAt)))
+    .orderBy(asc(teams.name));
 
   const projectCategories = await db
     .select({ name: tagCategories.name })
@@ -327,6 +344,7 @@ export async function getProjectDetail(
       archived: project.archivedAt !== null,
       hourlyRateCents: money ? project.hourlyRateCents : null,
       tagCategories: projectCategories.map((c) => c.name),
+      teams: projectTeamNames.map((t) => t.name),
     },
     isMember: base.isMember,
     canEdit: canEditProject(actor, project),
@@ -353,7 +371,12 @@ type ProjectInput = {
   externalId: string | null;
   requireNote: boolean;
   hourlyRateCents: number | null;
-  members: { userId: string; hourlyRateCents: number | null }[];
+  /** Einzeln zugewiesene Personen. */
+  directUserIds: string[];
+  /** Zugewiesene Teams – deren Mitglieder kommen automatisch dazu. */
+  teamIds: string[];
+  /** Individuelle Sätze je Person (nur im Modus „individuell“). */
+  rates: Record<string, number | null>;
   budgetType: "none" | "hours" | "money";
   budgetValue: number | null;
   /** Tag-Kategorien, deren Tags beim Buchen zur Auswahl stehen. */
@@ -392,6 +415,21 @@ export function readProjectInput(form: FormData): ProjectInput {
   }
 
   const memberIds = [...new Set(form.getAll("memberId").map(String))];
+
+  // Stundensatz-Modus (PRD 3.4): kein Satz, ein Satz für alle oder individuelle Sätze.
+  const rateMode = String(form.get("rateMode") ?? "none");
+  let hourlyRateCents: number | null = null;
+  if (rateMode === "same") {
+    hourlyRateCents = money(text(form, "hourlyRate"), "Stundensatz");
+    if (hourlyRateCents === null) throw new ProjectError("Bitte einen Stundensatz eingeben, z. B. 120.");
+  }
+  const rates: Record<string, number | null> = {};
+  if (rateMode === "individual") {
+    for (const key of new Set(form.keys())) {
+      if (key.startsWith("rate_")) rates[key.slice(5)] = money(text(form, key), "Personen-Stundensatz");
+    }
+  }
+
   return {
     name: text(form, "name") ?? "",
     clientId: String(form.get("clientId") ?? ""),
@@ -400,11 +438,10 @@ export function readProjectInput(form: FormData): ProjectInput {
     description: text(form, "description"),
     externalId: text(form, "externalId"),
     requireNote: form.get("requireNote") === "on",
-    hourlyRateCents: money(text(form, "hourlyRate"), "Projekt-Stundensatz"),
-    members: memberIds.map((userId) => ({
-      userId,
-      hourlyRateCents: money(text(form, `rate_${userId}`), "Personen-Stundensatz"),
-    })),
+    hourlyRateCents,
+    directUserIds: memberIds,
+    teamIds: [...new Set(form.getAll("teamId").map(String))],
+    rates,
     budgetType: budgetType === "hours" || budgetType === "money" ? budgetType : "none",
     budgetValue,
     categoryIds: [...new Set(form.getAll("tagCategoryId").map(String))],
@@ -417,13 +454,20 @@ async function validateProject(db: Db, input: ProjectInput) {
   const client = await db.select().from(clients).where(eq(clients.id, input.clientId)).get();
   if (!client || client.archivedAt) throw new ProjectError("Bitte einen Kunden wählen.");
 
-  if (input.members.length > 0) {
-    const ids = input.members.map((m) => m.userId);
+  if (input.directUserIds.length > 0) {
+    const ids = input.directUserIds;
     const found = await db
       .select({ id: users.id })
       .from(users)
       .where(and(inArray(users.id, ids), eq(users.active, true)));
     if (found.length !== ids.length) throw new ProjectError("Mindestens eine zugewiesene Person existiert nicht mehr.");
+  }
+  if (input.teamIds.length > 0) {
+    const found = await db
+      .select({ id: teams.id })
+      .from(teams)
+      .where(and(inArray(teams.id, input.teamIds), isNull(teams.archivedAt)));
+    if (found.length !== input.teamIds.length) throw new ProjectError("Mindestens ein Team existiert nicht mehr.");
   }
   if (input.categoryIds.length > 0) {
     const found = await db
@@ -435,9 +479,23 @@ async function validateProject(db: Db, input: ProjectInput) {
 }
 
 async function writeRelations(db: Db, projectId: string, input: ProjectInput) {
+  // Teams speichern, dann Mitglieder = einzeln Zugewiesene ∪ aktive Team-Mitglieder.
+  await db.delete(projectTeams).where(eq(projectTeams.projectId, projectId));
+  if (input.teamIds.length > 0) {
+    await db.insert(projectTeams).values(input.teamIds.map((teamId) => ({ projectId, teamId })));
+  }
+  const direct = new Set(input.directUserIds);
+  const effective = new Set([...direct, ...(await teamUserIdsForProject(db, projectId))]);
   await db.delete(projectMembers).where(eq(projectMembers.projectId, projectId));
-  if (input.members.length > 0) {
-    await db.insert(projectMembers).values(input.members.map((m) => ({ projectId, ...m })));
+  if (effective.size > 0) {
+    await db.insert(projectMembers).values(
+      [...effective].map((userId) => ({
+        projectId,
+        userId,
+        direct: direct.has(userId),
+        hourlyRateCents: input.rates[userId] ?? null,
+      })),
+    );
   }
   await db.delete(projectTagCategories).where(eq(projectTagCategories.projectId, projectId));
   if (input.categoryIds.length > 0) {
@@ -464,8 +522,8 @@ function projectValues(input: ProjectInput) {
 
 export async function createProject(db: Db, actor: CurrentUser, input: ProjectInput) {
   // Ersteller ist automatisch zugewiesen.
-  if (!input.members.some((m) => m.userId === actor.id)) {
-    input = { ...input, members: [...input.members, { userId: actor.id, hourlyRateCents: null }] };
+  if (!input.directUserIds.includes(actor.id)) {
+    input = { ...input, directUserIds: [...input.directUserIds, actor.id] };
   }
   await validateProject(db, input);
   const [row] = await db

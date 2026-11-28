@@ -91,11 +91,51 @@ export const projectMembers = sqliteTable(
       .references(() => users.id),
     /** Überschreibt den Projektsatz; null = Projektsatz gilt. */
     hourlyRateCents: integer("hourly_rate_cents"),
+    /**
+     * true = einzeln zugewiesen. false = nur über ein Team des Projekts
+     * zugewiesen; verschwindet, wenn die Person das Team verlässt.
+     */
+    direct: integer("direct", { mode: "boolean" }).notNull().default(true),
   },
   (t) => [
     primaryKey({ columns: [t.projectId, t.userId] }),
     index("project_members_user_idx").on(t.userId),
   ],
+);
+
+/** Teams fassen Mitarbeiter zusammen, z. B. „Design“. */
+export const teams = sqliteTable("teams", {
+  id: id(),
+  name: text("name").notNull().unique(),
+  archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
+  createdAt: createdAt(),
+});
+
+export const teamMembers = sqliteTable(
+  "team_members",
+  {
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.teamId, t.userId] }), index("team_members_user_idx").on(t.userId)],
+);
+
+/** Einem Projekt zugewiesene Teams: alle Team-Mitglieder sind automatisch im Projekt. */
+export const projectTeams = sqliteTable(
+  "project_teams",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.teamId] })],
 );
 
 /** Tag-Kategorien gelten für den ganzen Workspace, z. B. „Leistungsart“. */

@@ -3,7 +3,8 @@
 
 INSERT OR IGNORE INTO users (id, email, name, role, active, created_at) VALUES
   ('u-admin', 'admin@example.com', 'Admin', 'admin', 1, unixepoch() * 1000),
-  ('u-member', 'mitarbeiter@example.com', 'Mitarbeiter', 'member', 1, unixepoch() * 1000);
+  ('u-member', 'mitarbeiter@example.com', 'Mitarbeiter', 'member', 1, unixepoch() * 1000),
+  ('u-member2', 'jonas@example.com', 'Jonas Beispiel', 'member', 1, unixepoch() * 1000);
 
 INSERT OR IGNORE INTO clients (id, name, color, created_by, created_at) VALUES
   ('c-intern', 'HelloNew', 'blue', 'u-admin', unixepoch() * 1000),
@@ -16,6 +17,7 @@ INSERT OR IGNORE INTO projects (id, client_id, name, color, external_id, hourly_
 INSERT OR IGNORE INTO project_members (project_id, user_id, hourly_rate_cents) VALUES
   ('p-intern', 'u-admin', NULL),
   ('p-intern', 'u-member', NULL),
+  ('p-intern', 'u-member2', NULL),
   ('p-poster', 'u-admin', NULL),
   ('p-poster', 'u-member', 9500);
 
@@ -48,3 +50,13 @@ INSERT OR IGNORE INTO time_entries (id, user_id, project_id, date, duration_minu
 INSERT OR IGNORE INTO time_entry_tags (time_entry_id, tag_id) VALUES
   ('e-2', 't-design'),
   ('e-4', 't-konzept');
+
+-- Teams
+INSERT OR IGNORE INTO teams (id, name, created_at) VALUES
+  ('team-design', 'Design', unixepoch() * 1000),
+  ('team-management', 'Management', unixepoch() * 1000);
+
+INSERT OR IGNORE INTO team_members (team_id, user_id) VALUES
+  ('team-design', 'u-member'),
+  ('team-design', 'u-member2'),
+  ('team-management', 'u-admin');

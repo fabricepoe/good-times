@@ -11,6 +11,7 @@ import {
   ProjectError,
   readProjectInput,
 } from "~/lib/projects.server";
+import { listTeamsForAssignment } from "~/lib/people.server";
 import { listActiveCategories } from "~/lib/tags.server";
 import type { Route } from "./+types/project-new";
 
@@ -22,11 +23,12 @@ export async function loader({ request }: Route.LoaderArgs) {
   const user = await requireUser(request);
   const db = getDb();
   const url = new URL(request.url);
-  const [clients, users, categories] = await Promise.all([listClients(db), listUsersForAssignment(db), listActiveCategories(db)]);
+  const [clients, users, categories, teams] = await Promise.all([listClients(db), listUsersForAssignment(db), listActiveCategories(db), listTeamsForAssignment(db)]);
   return {
     currentUserId: user.id,
     clients: clients.map((c) => ({ id: c.id, name: c.name, color: c.color })),
     users,
+    teams,
     categories,
     preselectedClientId: url.searchParams.get("kunde") ?? "",
   };
@@ -45,7 +47,7 @@ export async function action({ request }: Route.ActionArgs) {
 }
 
 export default function NewProjectPage({ loaderData, actionData }: Route.ComponentProps) {
-  const { currentUserId, clients, users, categories, preselectedClientId } = loaderData;
+  const { currentUserId, clients, users, teams, categories, preselectedClientId } = loaderData;
   return (
     <div className="mx-auto max-w-4xl px-8 py-8">
       <Link to="/projekte" className="text-label-14 inline-flex items-center gap-1 text-gray-900 hover:text-gray-1000">
@@ -63,7 +65,8 @@ export default function NewProjectPage({ loaderData, actionData }: Route.Compone
           externalId: "",
           requireNote: false,
           hourlyRateCents: null,
-          members: [{ userId: currentUserId, hourlyRateCents: null }],
+          members: [{ userId: currentUserId, hourlyRateCents: null, direct: true }],
+          teamIds: [],
           budgetType: "none",
           budgetValue: null,
           categoryIds: [],
@@ -71,6 +74,7 @@ export default function NewProjectPage({ loaderData, actionData }: Route.Compone
         clients={clients}
         users={users}
         categories={categories}
+        teams={teams}
         currentUserId={currentUserId}
         submitLabel="Projekt anlegen"
         cancelTo="/projekte"
