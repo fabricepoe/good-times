@@ -2,7 +2,18 @@ import { useEffect, useState } from "react";
 import { data, Form, Link, useFetcher, useSearchParams, useSubmit } from "react-router";
 
 import { PlusIcon } from "~/components/icons";
-import { ColorPicker, ErrorBox, PageBody, PageHeader, SearchField, btn, filterSelect, input } from "~/components/ui";
+import {
+  ColorPicker,
+  ErrorBox,
+  PageBody,
+  PageHeader,
+  SearchField,
+  TableFrame,
+  btn,
+  filterSelect,
+  input,
+  tableHead,
+} from "~/components/ui";
 import { getDb } from "~/db";
 import { requireUser } from "~/lib/auth.server";
 import { colorDot } from "~/lib/colors";
@@ -56,6 +67,9 @@ export async function action({ request }: Route.ActionArgs) {
     throw error;
   }
 }
+
+/** Spalten der Kundentabelle (Mindestbreite → horizontal scrollen statt quetschen). */
+const GRID = "grid min-w-[760px] grid-cols-[minmax(14rem,1fr)_8rem_8rem_14rem] gap-4";
 
 type ClientRow = Route.ComponentProps["loaderData"]["clients"][number];
 
@@ -113,8 +127,8 @@ export default function ClientsPage({ loaderData }: Route.ComponentProps) {
           </div>
         )}
 
-        <div className="material-base mt-6 divide-y divide-gray-alpha-400">
-          <div className="text-label-13 grid grid-cols-[1fr_120px_120px_200px] gap-4 bg-background-200 px-4 py-3 text-gray-900">
+        <TableFrame className="mt-6">
+          <div className={`${GRID} ${tableHead}`}>
             <span>Kunde</span>
             <span className="text-right">Aktive Projekte</span>
             <span className="text-right">Erfasst</span>
@@ -128,7 +142,7 @@ export default function ClientsPage({ loaderData }: Route.ComponentProps) {
               {hasFilters ? "Keine Kunden gefunden." : "Noch keine Kunden angelegt."}
             </p>
           )}
-        </div>
+        </TableFrame>
       </PageBody>
     </div>
   );
@@ -141,7 +155,7 @@ function ClientListRow({ client }: { client: ClientRow }) {
   if (editing) return <ClientEditor client={client} onDone={() => setEditing(false)} />;
 
   return (
-    <div className="grid grid-cols-[1fr_120px_120px_200px] items-center gap-4 px-4 py-3">
+    <div className={`${GRID} items-center px-4 py-3`}>
       <span className="text-label-14 flex items-center gap-2 font-medium">
         <span className={`size-2.5 rounded-full ${colorDot(client.color)}`} />
         <Link to={`/projekte?kunde=${client.id}&zugewiesen=alle`} className="hover:underline">

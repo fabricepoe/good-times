@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { data, Link, useFetcher, useSearchParams } from "react-router";
 
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "~/components/icons";
-import { ErrorBox, Field, PageHeader, btn, input } from "~/components/ui";
+import { ErrorBox, Field, PageHeader, TableFrame, btn, input, tableHead } from "~/components/ui";
 import { getDb } from "~/db";
 import { requireUser } from "~/lib/auth.server";
 import { addDays, formatRange, isIsoDate, isoWeek, startOfWeek, todayInBerlin } from "~/lib/dates";
@@ -141,9 +141,8 @@ export default function PeoplePage({ loaderData }: Route.ComponentProps) {
               <UserEditor teams={activeTeams} onDone={() => setNewUser(false)} />
             </div>
           )}
-          {/* Bei schmalem Fenster horizontal scrollen statt quetschen. */}
-          <div className="material-base mt-3 divide-y divide-gray-alpha-400 overflow-x-auto">
-            <div className={`${GRID} text-label-13 bg-background-200 px-4 py-3 text-gray-900`}>
+          <TableFrame className="mt-3">
+            <div className={`${GRID} ${tableHead}`}>
               <span>Name</span>
               <span>E-Mail</span>
               <span>Rolle</span>
@@ -163,7 +162,7 @@ export default function PeoplePage({ loaderData }: Route.ComponentProps) {
                 isSelf={u.id === currentUserId}
               />
             ))}
-          </div>
+          </TableFrame>
         </section>
         )}
 

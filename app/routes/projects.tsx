@@ -163,7 +163,7 @@ export default function ProjectsPage({ loaderData }: Route.ComponentProps) {
         </Form>
 
         <div className="material-base mt-6 overflow-x-auto">
-          <table className="w-full min-w-[860px] border-collapse">
+          <table className="w-full min-w-[860px] border-collapse whitespace-nowrap">
             <thead className="border-b border-gray-alpha-400 bg-background-200">
               <tr>
                 <SortHeader k="name" label="Projekt" />

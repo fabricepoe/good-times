@@ -158,3 +158,19 @@ export function SearchField({
 /** Einheitliche Filter-Auswahl in Listen. */
 export const filterSelect =
   "text-label-14 h-9 rounded-base border border-gray-alpha-400 bg-background-100 hover:bg-gray-100";
+
+/**
+ * Einheitlicher Rahmen für Tabellen: Bei schmalem Fenster scrollt die Tabelle
+ * horizontal, statt Spalten zu quetschen oder umzubrechen. Zeilen setzen die
+ * Spalten über `gridClass` (mit Mindestbreite) – Kopf und Zeilen nutzen dieselbe.
+ */
+export function TableFrame({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={`material-base overflow-x-auto ${className}`}>
+      <div className="w-max min-w-full divide-y divide-gray-alpha-400">{children}</div>
+    </div>
+  );
+}
+
+/** Kopfzeile einer TableFrame-Tabelle. */
+export const tableHead = "text-label-13 bg-background-200 px-4 py-3 text-gray-900";
