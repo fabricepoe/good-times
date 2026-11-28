@@ -1,0 +1,226 @@
+@import "tailwindcss" source(".");
+
+/*
+ * Geist-Schriften (SIL Open Font License 1.1), aus dem npm-Paket `geist`.
+ */
+@font-face {
+  font-family: "Geist";
+  src: url("./fonts/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("./fonts/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/*
+ * Geist-Design-Tokens (Light Mode).
+ *
+ * Jede Farbskala hat 10 Stufen mit festen Rollen:
+ *   100–300  Hintergrund (normal / hover / aktiv)
+ *   400–600  Rahmen (normal / hover / aktiv)
+ *   700–800  kräftige Fläche (normal / hover)
+ *   900–1000 Text & Icons (sekundär / primär)
+ *
+ * Die Hex-Werte sind eine Annäherung an Geist; bei Zugriff auf die
+ * Figma-Bibliothek „Geist Core“ können sie präzisiert werden.
+ */
+@theme {
+  --color-*: initial;
+
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-white: #ffffff;
+  --color-black: #000000;
+
+  --color-background-100: #ffffff;
+  --color-background-200: #fafafa;
+
+  --color-gray-100: #f2f2f2;
+  --color-gray-200: #ebebeb;
+  --color-gray-300: #e5e5e5;
+  --color-gray-400: #dedede;
+  --color-gray-500: #c9c9c9;
+  --color-gray-600: #a8a8a8;
+  --color-gray-700: #8f8f8f;
+  --color-gray-800: #7d7d7d;
+  --color-gray-900: #666666;
+  --color-gray-1000: #171717;
+
+  --color-gray-alpha-100: rgb(0 0 0 / 0.05);
+  --color-gray-alpha-200: rgb(0 0 0 / 0.08);
+  --color-gray-alpha-300: rgb(0 0 0 / 0.1);
+  --color-gray-alpha-400: rgb(0 0 0 / 0.08);
+  --color-gray-alpha-500: rgb(0 0 0 / 0.21);
+  --color-gray-alpha-600: rgb(0 0 0 / 0.34);
+  --color-gray-alpha-700: rgb(0 0 0 / 0.44);
+  --color-gray-alpha-800: rgb(0 0 0 / 0.51);
+  --color-gray-alpha-900: rgb(0 0 0 / 0.6);
+  --color-gray-alpha-1000: rgb(0 0 0 / 0.91);
+
+  --color-blue-100: #f0f7ff;
+  --color-blue-200: #e9f4ff;
+  --color-blue-300: #dfefff;
+  --color-blue-400: #cae6ff;
+  --color-blue-500: #a6d4ff;
+  --color-blue-600: #5eb1ff;
+  --color-blue-700: #006bff;
+  --color-blue-800: #0060d1;
+  --color-blue-900: #0068d6;
+  --color-blue-1000: #00254d;
+
+  --color-red-100: #fff0f0;
+  --color-red-200: #ffebeb;
+  --color-red-300: #ffe5e5;
+  --color-red-400: #fdd8d8;
+  --color-red-500: #f8baba;
+  --color-red-600: #f87878;
+  --color-red-700: #e5484d;
+  --color-red-800: #da3036;
+  --color-red-900: #ca2a30;
+  --color-red-1000: #381316;
+
+  --color-amber-100: #fff6e5;
+  --color-amber-200: #fff4d5;
+  --color-amber-300: #fef0cd;
+  --color-amber-400: #ffddab;
+  --color-amber-500: #ffc96b;
+  --color-amber-600: #f5b047;
+  --color-amber-700: #ffb224;
+  --color-amber-800: #ff990a;
+  --color-amber-900: #a35200;
+  --color-amber-1000: #4e2009;
+
+  --color-green-100: #effbef;
+  --color-green-200: #eafaea;
+  --color-green-300: #dcf6dc;
+  --color-green-400: #c8f1c9;
+  --color-green-500: #99e59f;
+  --color-green-600: #6cda76;
+  --color-green-700: #46a758;
+  --color-green-800: #3e9b4f;
+  --color-green-900: #297c3b;
+  --color-green-1000: #18311e;
+
+  --color-teal-100: #effefa;
+  --color-teal-200: #e1f9f3;
+  --color-teal-300: #d3f5ec;
+  --color-teal-400: #b8eee0;
+  --color-teal-500: #8de2cc;
+  --color-teal-600: #45dec5;
+  --color-teal-700: #12a594;
+  --color-teal-800: #0e9888;
+  --color-teal-900: #067a6e;
+  --color-teal-1000: #10302b;
+
+  --color-purple-100: #f9f1fe;
+  --color-purple-200: #f6eafd;
+  --color-purple-300: #f0dbfc;
+  --color-purple-400: #e5c6f8;
+  --color-purple-500: #d8a8f3;
+  --color-purple-600: #bf7af0;
+  --color-purple-700: #8e4ec6;
+  --color-purple-800: #8445bc;
+  --color-purple-900: #7820bc;
+  --color-purple-1000: #2f0f43;
+
+  --color-pink-100: #fef0f5;
+  --color-pink-200: #fde9f1;
+  --color-pink-300: #fcdce8;
+  --color-pink-400: #f9c6d9;
+  --color-pink-500: #f3a2c1;
+  --color-pink-600: #ee6da0;
+  --color-pink-700: #d6409f;
+  --color-pink-800: #cd3093;
+  --color-pink-900: #c41562;
+  --color-pink-1000: #45122c;
+
+  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Materials: Radien */
+  --radius-base: 6px;
+  --radius-medium: 12px;
+  --radius-fullscreen: 16px;
+}
+
+/*
+ * Geist-Typo-Skala. Größen sind an Geist angelehnt.
+ */
+@utility text-heading-32 { font-size: 2rem; line-height: 2.5rem; letter-spacing: -0.04em; font-weight: 600; }
+@utility text-heading-24 { font-size: 1.5rem; line-height: 2rem; letter-spacing: -0.04em; font-weight: 600; }
+@utility text-heading-20 { font-size: 1.25rem; line-height: 1.625rem; letter-spacing: -0.02em; font-weight: 600; }
+@utility text-heading-16 { font-size: 1rem; line-height: 1.5rem; letter-spacing: -0.02em; font-weight: 600; }
+@utility text-heading-14 { font-size: 0.875rem; line-height: 1.25rem; letter-spacing: -0.02em; font-weight: 600; }
+
+@utility text-button-16 { font-size: 1rem; line-height: 1.5rem; font-weight: 500; }
+@utility text-button-14 { font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; }
+@utility text-button-12 { font-size: 0.75rem; line-height: 1rem; font-weight: 500; }
+
+@utility text-label-16 { font-size: 1rem; line-height: 1.25rem; font-weight: 400; }
+@utility text-label-14 { font-size: 0.875rem; line-height: 1.25rem; font-weight: 400; }
+@utility text-label-13 { font-size: 0.8125rem; line-height: 1rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+@utility text-label-12 { font-size: 0.75rem; line-height: 1rem; font-weight: 400; }
+@utility text-label-14-mono { font-family: var(--font-mono); font-size: 0.875rem; line-height: 1.25rem; }
+@utility text-label-13-mono { font-family: var(--font-mono); font-size: 0.8125rem; line-height: 1.25rem; }
+@utility text-label-12-mono { font-family: var(--font-mono); font-size: 0.75rem; line-height: 1rem; }
+
+@utility text-copy-16 { font-size: 1rem; line-height: 1.5rem; font-weight: 400; }
+@utility text-copy-14 { font-size: 0.875rem; line-height: 1.25rem; font-weight: 400; }
+@utility text-copy-13 { font-size: 0.8125rem; line-height: 1.125rem; font-weight: 400; }
+
+/*
+ * Geist-Materials: Flächen (auf der Seite) und schwebende Elemente.
+ * Schatten sind halbtransparent (gray-alpha), nie deckend.
+ */
+@utility material-base {
+  background: var(--color-background-100);
+  border: 1px solid var(--color-gray-alpha-400);
+  border-radius: var(--radius-base);
+}
+@utility material-small {
+  background: var(--color-background-100);
+  border: 1px solid var(--color-gray-alpha-400);
+  border-radius: var(--radius-base);
+  box-shadow: 0 2px 2px var(--color-gray-alpha-100);
+}
+@utility material-medium {
+  background: var(--color-background-100);
+  border: 1px solid var(--color-gray-alpha-400);
+  border-radius: var(--radius-medium);
+  box-shadow: 0 2px 2px var(--color-gray-alpha-100), 0 8px 8px -8px var(--color-gray-alpha-100);
+}
+@utility material-tooltip {
+  background: var(--color-gray-1000);
+  color: var(--color-background-100);
+  border-radius: var(--radius-base);
+  box-shadow: 0 1px 1px var(--color-gray-alpha-200);
+}
+@utility material-menu {
+  background: var(--color-background-100);
+  border: 1px solid var(--color-gray-alpha-400);
+  border-radius: var(--radius-medium);
+  box-shadow: 0 1px 1px var(--color-gray-alpha-100), 0 4px 8px -4px var(--color-gray-alpha-200), 0 16px 24px -8px var(--color-gray-alpha-200);
+}
+@utility material-modal {
+  background: var(--color-background-100);
+  border: 1px solid var(--color-gray-alpha-400);
+  border-radius: var(--radius-medium);
+  box-shadow: 0 1px 1px var(--color-gray-alpha-100), 0 8px 16px -4px var(--color-gray-alpha-200), 0 24px 32px -8px var(--color-gray-alpha-200);
+}
+
+@layer base {
+  html,
+  body {
+    background: var(--color-background-100);
+    color: var(--color-gray-1000);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+}

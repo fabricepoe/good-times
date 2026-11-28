@@ -1,0 +1,26 @@
+/**
+ * Wrangler-Konfiguration: https://developers.cloudflare.com/workers/wrangler/configuration/
+ */
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "good-times",
+	"compatibility_date": "2026-11-27",
+	"main": "./workers/app.ts",
+	"observability": {
+		"enabled": true
+	},
+	"upload_source_maps": true,
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "good-times",
+			/**
+			 * Platzhalter für die lokale Entwicklung. Vor dem ersten Deployment die
+			 * Datenbank in der EU anlegen und die echte ID hier eintragen:
+			 *   npx wrangler d1 create good-times --jurisdiction eu
+			 */
+			"database_id": "00000000-0000-0000-0000-000000000000",
+			"migrations_dir": "drizzle"
+		}
+	]
+}
