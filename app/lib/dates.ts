@@ -122,3 +122,11 @@ export function minutesToTime(minutes: number) {
   const m = clamped % 60;
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
+
+/** ISO-Kalenderwoche (KW) eines Datums. */
+export function isoWeek(date: string) {
+  // Donnerstag derselben Woche bestimmt das Jahr der KW.
+  const thursday = addDays(startOfWeek(date), 3);
+  const firstThursday = addDays(startOfWeek(`${thursday.slice(0, 4)}-01-04`), 3);
+  return 1 + Math.round((toMs(thursday) - toMs(firstThursday)) / (7 * DAY_MS));
+}

@@ -29,6 +29,13 @@
       "when": 1795899613523,
       "tag": "0003_teams",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795903156908,
+      "tag": "0004_weekly_capacity",
+      "breakpoints": true
     }
   ]
 }

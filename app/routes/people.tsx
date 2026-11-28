@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
-import { data, useFetcher } from "react-router";
+import { data, Link, useFetcher } from "react-router";
 
-import { PlusIcon } from "~/components/icons";
+import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "~/components/icons";
 import { ErrorBox, Field, PageHeader, btn, input } from "~/components/ui";
 import { getDb } from "~/db";
 import { requireUser } from "~/lib/auth.server";
+import { addDays, formatRange, isIsoDate, isoWeek, startOfWeek, todayInBerlin } from "~/lib/dates";
+import { formatDurationPadded } from "~/lib/format";
+import { minutesToHoursInput } from "~/lib/money";
 import { handlePeopleAction, listPeopleAndTeams, PeopleError } from "~/lib/people.server";
 import type { Route } from "./+types/people";
 
@@ -14,9 +17,22 @@ export function meta({}: Route.MetaArgs) {
 
 export async function loader({ request }: Route.LoaderArgs) {
   const user = await requireUser(request);
-  const { users, teams } = await listPeopleAndTeams(getDb());
-  return { users, teams, canManage: user.role === "admin", currentUserId: user.id };
+  const param = new URL(request.url).searchParams.get("woche");
+  const today = todayInBerlin();
+  const from = startOfWeek(isIsoDate(param) ? param : today);
+  const to = addDays(from, 6);
+  const { users, teams } = await listPeopleAndTeams(getDb(), { from, to });
+  return {
+    users,
+    teams,
+    canManage: user.role === "admin",
+    currentUserId: user.id,
+    week: { from, to, isCurrent: from === startOfWeek(today), number: isoWeek(from) },
+  };
 }
+
+/** Spalten der Mitarbeitertabelle. */
+const GRID = "grid grid-cols-[1.3fr_1.6fr_6.5rem_1.2fr_6rem_6rem_9rem_13.5rem] gap-4";
 
 export async function action({ request }: Route.ActionArgs) {
   const user = await requireUser(request);
@@ -34,7 +50,7 @@ type UserRow = Data["users"][number];
 type TeamRow = Data["teams"][number];
 
 export default function PeoplePage({ loaderData }: Route.ComponentProps) {
-  const { users, teams, canManage, currentUserId } = loaderData;
+  const { users, teams, canManage, currentUserId, week } = loaderData;
   const [newUser, setNewUser] = useState(false);
   const [newTeam, setNewTeam] = useState(false);
   const activeTeams = teams.filter((t) => !t.archived);
@@ -60,25 +76,54 @@ export default function PeoplePage({ loaderData }: Route.ComponentProps) {
         }
       />
 
-      <div className="mx-auto flex max-w-5xl flex-col gap-10 px-8 py-6">
+      <div className="mx-auto flex max-w-7xl flex-col gap-10 px-8 py-6">
         {!canManage && (
           <p className="text-copy-14 text-gray-900">Anlegen und Bearbeiten können nur Admins.</p>
         )}
 
         {/* Mitarbeiter */}
         <section>
-          <h2 className="text-heading-20">Mitarbeiter</h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-heading-20">Mitarbeiter</h2>
+            <div className="flex items-center gap-2">
+              <span className="text-label-14 text-gray-900">
+                KW {week.number} · {formatRange(week.from, week.to)}
+              </span>
+              <Link
+                to={`?woche=${addDays(week.from, -7)}`}
+                aria-label="Vorherige Woche"
+                className="flex size-8 items-center justify-center rounded-base border border-gray-alpha-400 hover:bg-gray-100"
+              >
+                <ChevronLeftIcon />
+              </Link>
+              <Link
+                to={`?woche=${addDays(week.from, 7)}`}
+                aria-label="Nächste Woche"
+                className="flex size-8 items-center justify-center rounded-base border border-gray-alpha-400 hover:bg-gray-100"
+              >
+                <ChevronRightIcon />
+              </Link>
+              {!week.isCurrent && (
+                <Link to="?" className={btn.ghost}>
+                  Diese Woche
+                </Link>
+              )}
+            </div>
+          </div>
           {newUser && (
             <div className="mt-3">
               <UserEditor teams={activeTeams} onDone={() => setNewUser(false)} />
             </div>
           )}
           <div className="material-base mt-3 divide-y divide-gray-alpha-400">
-            <div className="text-label-13 grid grid-cols-[1.2fr_1.4fr_6rem_1.4fr_11rem] gap-4 bg-background-200 px-4 py-3 text-gray-900">
+            <div className={`${GRID} text-label-13 bg-background-200 px-4 py-3 text-gray-900`}>
               <span>Name</span>
               <span>E-Mail</span>
               <span>Rolle</span>
               <span>Teams</span>
+              <span className="text-right">Wochenkapazität</span>
+              <span className="text-right">Erfasst</span>
+              <span>Auslastung</span>
               <span />
             </div>
             {users.map((u) => (
@@ -146,7 +191,7 @@ function UserListRow({
   }
 
   return (
-    <div className={`grid grid-cols-[1.2fr_1.4fr_6rem_1.4fr_11rem] items-center gap-4 px-4 py-3 ${user.active ? "" : "opacity-60"}`}>
+    <div className={`${GRID} items-center px-4 py-3 ${user.active ? "" : "opacity-60"}`}>
       <span className="text-label-14 font-medium">
         {user.name}
         {isSelf && <span className="font-normal text-gray-900"> (du)</span>}
@@ -164,6 +209,9 @@ function UserListRow({
         ))}
         {user.teamIds.length === 0 && <span className="text-label-13 text-gray-700">—</span>}
       </span>
+      <span className="text-label-14-mono text-right font-medium">{formatDurationPadded(user.weeklyCapacityMinutes)}</span>
+      <span className="text-label-14-mono text-right font-medium">{formatDurationPadded(user.loggedMinutes)}</span>
+      <CapacityBar logged={user.loggedMinutes} capacity={user.weeklyCapacityMinutes} />
       <span className="flex justify-end gap-1">
         {canManage && (
           <>
@@ -182,7 +230,7 @@ function UserListRow({
         )}
       </span>
       {fetcher.data && !fetcher.data.ok && (
-        <div className="col-span-5">
+        <div className="col-span-8">
           <ErrorBox>{fetcher.data.error}</ErrorBox>
         </div>
       )}
@@ -197,7 +245,7 @@ function UserEditor({ user, teams, onDone }: { user?: UserRow; teams: TeamRow[];
   return (
     <fetcher.Form method="post" className="material-small flex flex-col gap-4 p-4">
       {user && <input type="hidden" name="id" value={user.id} />}
-      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_12rem]">
+      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_12rem_9rem]">
         <Field label="Name">
           <input name="name" defaultValue={user?.name ?? ""} required autoFocus className={input} />
         </Field>
@@ -209,6 +257,19 @@ function UserEditor({ user, teams, onDone }: { user?: UserRow; teams: TeamRow[];
             <option value="member">Mitarbeiter</option>
             <option value="admin">Admin</option>
           </select>
+        </Field>
+        <Field label="Wochenstunden">
+          <span className="relative block">
+            <input
+              name="weeklyHours"
+              inputMode="decimal"
+              required
+              defaultValue={minutesToHoursInput(user?.weeklyCapacityMinutes ?? 2400)}
+              aria-label="Wochenstunden"
+              className={`${input} pr-8 text-right font-mono`}
+            />
+            <span className="text-label-13 pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-gray-700">h</span>
+          </span>
         </Field>
       </div>
       <Field label="Teams">
@@ -334,4 +395,26 @@ function useDoneOnSuccess(fetcher: ReturnType<typeof useFetcher<typeof action>>,
     if (fetcher.state === "idle" && fetcher.data?.ok) onDone();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fetcher.state, fetcher.data]);
+}
+
+/** Auslastung der Woche; mehr als die Kapazität wird rot mit Überstunden angezeigt. */
+function CapacityBar({ logged, capacity }: { logged: number; capacity: number }) {
+  const over = logged - capacity;
+  const percent = capacity > 0 ? (logged / capacity) * 100 : logged > 0 ? Infinity : 0;
+  const isOver = over > 0;
+  return (
+    <span className="flex flex-col gap-1" title={`${Math.round(Number.isFinite(percent) ? percent : 100)} % der Wochenkapazität`}>
+      <span className="h-2.5 w-full overflow-hidden rounded-full bg-gray-200">
+        <span
+          className={`block h-full rounded-full ${isOver ? "bg-red-700" : "bg-green-700"}`}
+          style={{ width: `${Math.min(100, Number.isFinite(percent) ? percent : 100)}%` }}
+        />
+      </span>
+      {isOver && (
+        <span className="text-label-12-mono text-red-900" title="Über der Wochenkapazität">
+          +{formatDurationPadded(over)}
+        </span>
+      )}
+    </span>
+  );
 }

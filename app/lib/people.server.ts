@@ -3,8 +3,9 @@ import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getDb, schema } from "~/db";
 import { isUniqueViolation, runBatch } from "~/db/batch";
 import type { CurrentUser } from "~/lib/auth.server";
+import { parseHoursToMinutes } from "~/lib/money";
 
-const { projectTeams, teamMembers, teams, users } = schema;
+const { projectTeams, teamMembers, teams, timeEntries, users } = schema;
 
 type Db = ReturnType<typeof getDb>;
 
@@ -65,11 +66,21 @@ export function teamSyncStatements(db: Db) {
 /* Lesen                                                                      */
 /* -------------------------------------------------------------------------- */
 
-export async function listPeopleAndTeams(db: Db) {
+/** Mitarbeiter und Teams; `week` = Zeitraum für die erfassten Stunden (Mo–So). */
+export async function listPeopleAndTeams(db: Db, week: { from: string; to: string }) {
   const projectCount = sql<number>`(select count(*) from ${projectTeams} pt where pt.team_id = "teams"."id")`;
+  const loggedMinutes = sql<number>`(select coalesce(sum(te.duration_minutes), 0) from ${timeEntries} te where te.user_id = "users"."id" and te.date between ${week.from} and ${week.to})`;
   const [userRows, teamRows, links] = await Promise.all([
     db
-      .select({ id: users.id, name: users.name, email: users.email, role: users.role, active: users.active })
+      .select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        role: users.role,
+        active: users.active,
+        weeklyCapacityMinutes: users.weeklyCapacityMinutes,
+        loggedMinutes,
+      })
       .from(users)
       .orderBy(asc(users.name)),
     db
@@ -81,6 +92,7 @@ export async function listPeopleAndTeams(db: Db) {
   return {
     users: userRows.map((u) => ({
       ...u,
+      loggedMinutes: Number(u.loggedMinutes),
       teamIds: links.filter((l) => l.userId === u.id).map((l) => l.teamId),
     })),
     teams: teamRows.map((t) => ({
@@ -187,12 +199,16 @@ export async function handlePeopleAction(db: Db, actor: CurrentUser, form: FormD
       const email = requiredText(form, "email", "eine E-Mail-Adresse").toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new PeopleError("Bitte eine gültige E-Mail-Adresse eingeben.");
       const role = form.get("role") === "admin" ? "admin" : "member";
+      const capacity = parseHoursToMinutes(String(form.get("weeklyHours") ?? ""));
+      if (capacity === null || Number.isNaN(capacity) || capacity < 0 || capacity > 168 * 60) {
+        throw new PeopleError("Bitte die Wochenstunden angeben, z. B. 40 oder 37,5.");
+      }
       await assertUniqueEmail(db, email, intent === "update-user" ? id : undefined);
       if (intent === "create-user") {
         const userId = crypto.randomUUID();
         await uniqueGuard("Die E-Mail ist schon vergeben.", () =>
           runBatch(db, [
-            db.insert(users).values({ id: userId, name, email, role }),
+            db.insert(users).values({ id: userId, name, email, role, weeklyCapacityMinutes: capacity }),
             ...userTeamStatements(db, userId, teamIds),
             ...teamSyncStatements(db),
           ]),
@@ -203,7 +219,7 @@ export async function handlePeopleAction(db: Db, actor: CurrentUser, form: FormD
         if (existing.role === "admin" && role !== "admin") await assertAnotherActiveAdmin(db, id);
         await uniqueGuard("Die E-Mail ist schon vergeben.", () =>
           runBatch(db, [
-            db.update(users).set({ name, email, role }).where(eq(users.id, id)),
+            db.update(users).set({ name, email, role, weeklyCapacityMinutes: capacity }).where(eq(users.id, id)),
             ...userTeamStatements(db, id, teamIds),
             ...teamSyncStatements(db),
           ]),
@@ -262,7 +278,13 @@ export async function handlePeopleAction(db: Db, actor: CurrentUser, form: FormD
 
 export async function getOwnAccount(db: Db, userId: string) {
   const user = await db
-    .select({ id: users.id, name: users.name, email: users.email, role: users.role })
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      role: users.role,
+      weeklyCapacityMinutes: users.weeklyCapacityMinutes,
+    })
     .from(users)
     .where(eq(users.id, userId))
     .get();

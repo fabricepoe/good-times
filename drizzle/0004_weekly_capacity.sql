@@ -1,0 +1,1 @@
+ALTER TABLE `users` ADD `weekly_capacity_minutes` integer DEFAULT 2400 NOT NULL;

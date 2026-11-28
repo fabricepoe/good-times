@@ -200,7 +200,8 @@ Das Panel öffnet sich als Seitenpanel von rechts.
 
 ### 3.9 Mitarbeiter & Teams (Admin)
 - Eigene Seite in der Seitennavigation (Personen-Icon; Kunden haben ein Gebäude-Icon).
-- **Mitarbeiter:** anlegen und bearbeiten (Name, E-Mail, Rolle, Teams), deaktivieren statt löschen. Es bleibt immer mindestens ein aktiver Admin; man kann sich nicht selbst deaktivieren.
+- **Mitarbeiter:** anlegen und bearbeiten (Name, E-Mail, Rolle, Teams, **Wochenstunden**), deaktivieren statt löschen.
+- **Wochenkapazität:** pro Person die vertragliche Wochenarbeitszeit (Standard 40 h, z. B. 32 h bei Teilzeit). Die Tabelle zeigt je Person Kapazität, in der gewählten Woche erfasste Zeit und einen Auslastungsbalken (grün). Mehr buchen ist erlaubt; dann ist der Balken rot und die Überschreitung steht darunter („+3h 00m“). Wochen lassen sich vor- und zurückblättern (Standard: aktuelle KW). Es bleibt immer mindestens ein aktiver Admin; man kann sich nicht selbst deaktivieren.
 - **Teams:** anlegen, umbenennen, Mitglieder wählen, archivieren. Pro Team sichtbar: Anzahl Personen und Projekte.
 - Änderungen an Teams wirken sofort auf alle Projekte, denen das Team zugewiesen ist.
 - Deaktivierte Nutzer bleiben in Einträgen und Exporten sichtbar.
@@ -266,7 +267,8 @@ Das Panel öffnet sich als Seitenpanel von rechts.
 ### Datenmodell (Entwurf)
 
 ```
-users            id, email, name, role(admin|member), active, created_at
+users            id, email, name, role(admin|member), active,
+                 weekly_capacity_minutes (Standard 2400 = 40 h), created_at
 clients          id, name, color, archived_at, created_by, created_at
 projects         id, client_id, name, color, use_client_color, description,
                  external_id (= Angebot Nr.), require_note, hourly_rate_cents,
@@ -341,6 +343,7 @@ settings         locked_until (Datum, nullable), agency_logo, updated_by, update
 | Stundensätze | Personen und Sätze getrennt; Modus kein / gleich für alle / individuell (28.11.2026) |
 | Teams | Teams auf eigener Seite; Team im Projekt = alle Mitglieder automatisch dabei (28.11.2026) |
 | Account löschen | = Deaktivieren, Name an Einträgen bleibt; jede Person selbst (28.11.2026) |
+| Wochenkapazität | Pro Person, Standard 40 h, Überschreitung erlaubt und rot markiert (28.11.2026) |
 | Lange Timer | Keine Rückfrage bei Timern über Mitternacht oder > 12 h – nicht benötigt (28.11.2026) |
 
 ### Noch offen

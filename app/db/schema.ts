@@ -36,6 +36,8 @@ export const users = sqliteTable("users", {
   name: text("name").notNull(),
   role: text("role", { enum: ["admin", "member"] }).notNull().default("member"),
   active: integer("active", { mode: "boolean" }).notNull().default(true),
+  /** Vertragliche Wochenarbeitszeit in Minuten (Standard 40 h). Mehr buchen ist erlaubt. */
+  weeklyCapacityMinutes: integer("weekly_capacity_minutes").notNull().default(2400),
   createdAt: createdAt(),
 });
 
