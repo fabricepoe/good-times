@@ -318,7 +318,7 @@ export async function buildPdf(data: ExportData, selected: ExportColumn[]) {
   const meta: [string, string][] = [
     ["Kunde", data.clientName],
     ["Projekt", data.projectName],
-    ...(data.externalId ? ([["Externe ID", data.externalId]] as [string, string][]) : []),
+    ...(data.externalId ? ([["Angebot Nr.", data.externalId]] as [string, string][]) : []),
     ["Zeitraum", `${formatDate(data.from)} – ${formatDate(data.to)}`],
     ["Erstellt am", formatDate(data.createdOn)],
   ];

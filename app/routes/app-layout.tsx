@@ -1,6 +1,6 @@
 import { NavLink, Outlet, useSubmit } from "react-router";
 
-import { ChartIcon, ClockIcon, FolderIcon, UsersIcon } from "~/components/icons";
+import { ChartIcon, ClockIcon, FolderIcon, TagIcon, UsersIcon } from "~/components/icons";
 import { RunningTimer } from "~/components/running-timer";
 import { getDb } from "~/db";
 import { requireUser } from "~/lib/auth.server";
@@ -25,6 +25,7 @@ const nav = [
   { to: "/", label: "Zeiterfassung", icon: ClockIcon, ready: true },
   { to: "/projekte", label: "Projekte", icon: FolderIcon, ready: true },
   { to: "/kunden", label: "Kunden", icon: UsersIcon, ready: true },
+  { to: "/tags", label: "Tags", icon: TagIcon, ready: true },
   { to: "/reports", label: "Exporte (folgt)", icon: ChartIcon, ready: false },
 ];
 
@@ -84,7 +85,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
             onChange={(e) =>
               submit({ userId: e.currentTarget.value }, { method: "post", action: "/dev-user" })
             }
-            className="text-label-12 w-14 cursor-pointer truncate rounded-base bg-transparent text-center text-gray-900 hover:bg-gray-100"
+            className="select-plain text-label-12 w-14 cursor-pointer truncate rounded-base bg-transparent text-center text-gray-900 hover:bg-gray-100"
           >
             {devUsers.map((u) => (
               <option key={u.id} value={u.id}>

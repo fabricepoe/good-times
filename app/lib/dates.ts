@@ -40,6 +40,31 @@ export function weekDays(date: string) {
   return Array.from({ length: 7 }, (_, i) => addDays(start, i));
 }
 
+/** Erster Tag des Monats von `date`, um `months` verschoben. */
+export function addMonths(date: string, months: number) {
+  const [y, m] = date.split("-").map(Number);
+  const index = y * 12 + (m - 1) + months;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}-01`;
+}
+
+/** Alle Tage der Kalenderwochen, die den Monat von `date` abdecken (Mo–So). */
+export function monthGridDays(date: string) {
+  const first = addMonths(date, 0);
+  const last = addDays(addMonths(date, 1), -1);
+  const start = startOfWeek(first);
+  const end = addDays(startOfWeek(last), 6);
+  const days: string[] = [];
+  for (let d = start; d <= end; d = addDays(d, 1)) days.push(d);
+  return days;
+}
+
+/** „November 2026“ */
+export function formatMonth(date: string) {
+  return new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeric", timeZone: "UTC" }).format(
+    new Date(toMs(addMonths(date, 0))),
+  );
+}
+
 export function todayInBerlin(now = new Date()) {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/Berlin",

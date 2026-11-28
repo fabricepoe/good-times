@@ -73,9 +73,6 @@ export const projects = sqliteTable(
       .default("none"),
     /** Stunden-Budget in Minuten oder Geld-Budget in Cent, je nach budgetType. */
     budgetValue: integer("budget_value"),
-    tagMode: text("tag_mode", { enum: ["none", "all", "selected"] })
-      .notNull()
-      .default("none"),
     archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
     createdBy: text("created_by").references(() => users.id),
     createdAt: createdAt(),
@@ -101,23 +98,38 @@ export const projectMembers = sqliteTable(
   ],
 );
 
-export const tags = sqliteTable("tags", {
+/** Tag-Kategorien gelten für den ganzen Workspace, z. B. „Leistungsart“. */
+export const tagCategories = sqliteTable("tag_categories", {
   id: id(),
   name: text("name").notNull().unique(),
   archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
+  createdAt: createdAt(),
 });
 
-export const projectTags = sqliteTable(
-  "project_tags",
+export const tags = sqliteTable(
+  "tags",
+  {
+    id: id(),
+    name: text("name").notNull().unique(),
+    /** Jeder Tag gehört zu genau einer Kategorie (in der App Pflicht). */
+    categoryId: text("category_id").references(() => tagCategories.id),
+    archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [index("tags_category_idx").on(t.categoryId)],
+);
+
+/** Welche Tag-Kategorien in einem Projekt beim Buchen zur Auswahl stehen. */
+export const projectTagCategories = sqliteTable(
+  "project_tag_categories",
   {
     projectId: text("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
-    tagId: text("tag_id")
+    categoryId: text("category_id")
       .notNull()
-      .references(() => tags.id, { onDelete: "cascade" }),
+      .references(() => tagCategories.id, { onDelete: "cascade" }),
   },
-  (t) => [primaryKey({ columns: [t.projectId, t.tagId] })],
+  (t) => [primaryKey({ columns: [t.projectId, t.categoryId] })],
 );
 
 export const timeEntries = sqliteTable(

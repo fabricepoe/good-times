@@ -7,7 +7,7 @@ import { requireUser } from "~/lib/auth.server";
 import { colorDot } from "~/lib/colors";
 import { formatDuration } from "~/lib/format";
 import { formatEuro } from "~/lib/money";
-import { listAllTags, listClients, listProjects, type ProjectFilters, type ProjectRow } from "~/lib/projects.server";
+import { listCategoryFilterOptions, listClients, listProjects, type ProjectFilters, type ProjectRow } from "~/lib/projects.server";
 import type { Route } from "./+types/projects";
 
 export function meta({}: Route.MetaArgs) {
@@ -27,16 +27,16 @@ export async function loader({ request }: Route.LoaderArgs) {
     // Standard: nur mir zugewiesene Projekte (PRD-Screenshot „Assigned to me“).
     assigned: p.get("zugewiesen") !== "alle",
     clientId: p.get("kunde") ?? "",
-    tagId: p.get("tag") ?? "",
+    categoryId: p.get("kategorie") ?? "",
     budget: budget === "with" || budget === "without" || budget === "over" ? budget : "",
   };
 
-  const [projects, clients, tags] = await Promise.all([
+  const [projects, clients, categories] = await Promise.all([
     listProjects(db, user, filters),
     listClients(db),
-    listAllTags(db),
+    listCategoryFilterOptions(db),
   ]);
-  return { projects, clients, tags };
+  return { projects, clients, categories };
 }
 
 type SortKey = "name" | "client" | "hours" | "budget" | "used" | "left";
@@ -68,14 +68,14 @@ function formatBudgetValue(row: ProjectRow, value: number | null) {
 }
 
 export default function ProjectsPage({ loaderData }: Route.ComponentProps) {
-  const { projects, clients, tags } = loaderData;
+  const { projects, clients, categories } = loaderData;
   const [params] = useSearchParams();
   const submit = useSubmit();
 
   const sort = (params.get("sort") as SortKey) ?? "client";
   const dir = params.get("dir") === "desc" ? "desc" : "asc";
   const rows = sortProjects(projects, sort, dir);
-  const hasFilters = ["q", "status", "zugewiesen", "kunde", "tag", "budget"].some((k) => params.has(k));
+  const hasFilters = ["q", "status", "zugewiesen", "kunde", "kategorie", "budget"].some((k) => params.has(k));
 
   function sortHref(key: SortKey) {
     const next = new URLSearchParams(params);
@@ -93,7 +93,7 @@ export default function ProjectsPage({ loaderData }: Route.ComponentProps) {
     </th>
   );
 
-  const select = "text-label-14 h-9 rounded-base border border-gray-alpha-400 bg-background-100 px-2 hover:bg-gray-100";
+  const select = "text-label-14 h-9 rounded-base border border-gray-alpha-400 bg-background-100 hover:bg-gray-100";
 
   return (
     <div>
@@ -141,9 +141,9 @@ export default function ProjectsPage({ loaderData }: Route.ComponentProps) {
               <option value="">Mir zugewiesen</option>
               <option value="alle">Alle Projekte</option>
             </select>
-            <select name="tag" defaultValue={params.get("tag") ?? ""} aria-label="Tag" className={select}>
-              <option value="">Jeder Tag</option>
-              {tags.map((t) => (
+            <select name="kategorie" defaultValue={params.get("kategorie") ?? ""} aria-label="Tag-Kategorie" className={select}>
+              <option value="">Jede Tag-Kategorie</option>
+              {categories.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}
                 </option>

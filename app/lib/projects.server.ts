@@ -5,7 +5,7 @@ import type { CurrentUser } from "~/lib/auth.server";
 import { PROJECT_COLORS } from "~/lib/colors";
 import { amountCents, parseEuroToCents, parseHoursToMinutes } from "~/lib/money";
 
-const { clients, projectMembers, projectTags, projects, tags, timeEntries, timeEntryTags, users } = schema;
+const { clients, projectMembers, projectTagCategories, projects, tagCategories, tags, timeEntries, timeEntryTags, users } = schema;
 
 type Db = ReturnType<typeof getDb>;
 
@@ -37,7 +37,7 @@ export type ProjectFilters = {
   status: "active" | "archived";
   assigned: boolean;
   clientId: string;
-  tagId: string;
+  categoryId: string;
   budget: "" | "with" | "without" | "over";
 };
 
@@ -79,7 +79,6 @@ async function projectTotals(db: Db, actorId: string, projectIds?: string[]) {
       clientColor: clients.color,
       budgetType: projects.budgetType,
       budgetValue: projects.budgetValue,
-      tagMode: projects.tagMode,
       archivedAt: projects.archivedAt,
       createdBy: projects.createdBy,
       loggedMinutes,
@@ -130,13 +129,13 @@ export async function listProjects(
 ): Promise<ProjectRow[]> {
   const rows = await projectTotals(db, actor.id);
 
-  let tagProjects: Set<string> | null = null;
-  if (filters.tagId) {
-    const tp = await db
-      .select({ projectId: projectTags.projectId })
-      .from(projectTags)
-      .where(eq(projectTags.tagId, filters.tagId));
-    tagProjects = new Set(tp.map((t) => t.projectId));
+  let categoryProjects: Set<string> | null = null;
+  if (filters.categoryId) {
+    const links = await db
+      .select({ projectId: projectTagCategories.projectId })
+      .from(projectTagCategories)
+      .where(eq(projectTagCategories.categoryId, filters.categoryId));
+    categoryProjects = new Set(links.map((l) => l.projectId));
   }
 
   const q = filters.q.trim().toLowerCase();
@@ -144,7 +143,7 @@ export async function listProjects(
     .filter((r) => (filters.status === "archived" ? r.archivedAt !== null : r.archivedAt === null))
     .filter((r) => !filters.assigned || r.isMember)
     .filter((r) => !filters.clientId || r.clientId === filters.clientId)
-    .filter((r) => !tagProjects || r.tagMode === "all" || tagProjects.has(r.id))
+    .filter((r) => !categoryProjects || categoryProjects.has(r.id))
     .filter(
       (r) =>
         !q ||
@@ -213,8 +212,12 @@ export async function listUsersForAssignment(db: Db) {
     .orderBy(asc(users.name));
 }
 
-export async function listAllTags(db: Db) {
-  return db.select({ id: tags.id, name: tags.name }).from(tags).where(isNull(tags.archivedAt)).orderBy(asc(tags.name));
+export async function listCategoryFilterOptions(db: Db) {
+  return db
+    .select({ id: tagCategories.id, name: tagCategories.name })
+    .from(tagCategories)
+    .where(isNull(tagCategories.archivedAt))
+    .orderBy(asc(tagCategories.name));
 }
 
 /* -------------------------------------------------------------------------- */
@@ -224,14 +227,17 @@ export async function listAllTags(db: Db) {
 export async function getProjectForEdit(db: Db, id: string) {
   const project = await db.select().from(projects).where(eq(projects.id, id)).get();
   if (!project) return null;
-  const [members, selectedTags] = await Promise.all([
+  const [members, categories] = await Promise.all([
     db
       .select({ userId: projectMembers.userId, hourlyRateCents: projectMembers.hourlyRateCents })
       .from(projectMembers)
       .where(eq(projectMembers.projectId, id)),
-    db.select({ tagId: projectTags.tagId }).from(projectTags).where(eq(projectTags.projectId, id)),
+    db
+      .select({ categoryId: projectTagCategories.categoryId })
+      .from(projectTagCategories)
+      .where(eq(projectTagCategories.projectId, id)),
   ]);
-  return { project, members, tagIds: selectedTags.map((t) => t.tagId) };
+  return { project, members, categoryIds: categories.map((c) => c.categoryId) };
 }
 
 export async function getProjectDetail(
@@ -254,6 +260,13 @@ export async function getProjectDetail(
     .where(eq(projectMembers.projectId, id))
     .orderBy(asc(users.name));
   const rateByUser = new Map(members.map((m) => [m.userId, m.hourlyRateCents ?? project.hourlyRateCents]));
+
+  const projectCategories = await db
+    .select({ name: tagCategories.name })
+    .from(projectTagCategories)
+    .innerJoin(tagCategories, eq(projectTagCategories.categoryId, tagCategories.id))
+    .where(eq(projectTagCategories.projectId, id))
+    .orderBy(asc(tagCategories.name));
 
   const entryRows = await db
     .select({
@@ -313,7 +326,7 @@ export async function getProjectDetail(
       requireNote: project.requireNote,
       archived: project.archivedAt !== null,
       hourlyRateCents: money ? project.hourlyRateCents : null,
-      tagMode: project.tagMode,
+      tagCategories: projectCategories.map((c) => c.name),
     },
     isMember: base.isMember,
     canEdit: canEditProject(actor, project),
@@ -343,8 +356,8 @@ type ProjectInput = {
   members: { userId: string; hourlyRateCents: number | null }[];
   budgetType: "none" | "hours" | "money";
   budgetValue: number | null;
-  tagMode: "none" | "all" | "selected";
-  tagIds: string[];
+  /** Tag-Kategorien, deren Tags beim Buchen zur Auswahl stehen. */
+  categoryIds: string[];
 };
 
 function text(form: FormData, key: string) {
@@ -362,7 +375,6 @@ function money(value: string | null, label: string) {
 
 export function readProjectInput(form: FormData): ProjectInput {
   const budgetType = String(form.get("budgetType") ?? "none");
-  const tagMode = String(form.get("tagMode") ?? "none");
   const color = String(form.get("color") ?? "blue");
 
   let budgetValue: number | null = null;
@@ -395,8 +407,7 @@ export function readProjectInput(form: FormData): ProjectInput {
     })),
     budgetType: budgetType === "hours" || budgetType === "money" ? budgetType : "none",
     budgetValue,
-    tagMode: tagMode === "all" || tagMode === "selected" ? tagMode : "none",
-    tagIds: tagMode === "selected" ? [...new Set(form.getAll("tagId").map(String))] : [],
+    categoryIds: [...new Set(form.getAll("tagCategoryId").map(String))],
   };
 }
 
@@ -414,10 +425,12 @@ async function validateProject(db: Db, input: ProjectInput) {
       .where(and(inArray(users.id, ids), eq(users.active, true)));
     if (found.length !== ids.length) throw new ProjectError("Mindestens eine zugewiesene Person existiert nicht mehr.");
   }
-  if (input.tagMode === "selected") {
-    if (input.tagIds.length === 0) throw new ProjectError("Bitte mindestens einen Tag auswählen oder einen anderen Tag-Modus wählen.");
-    const found = await db.select({ id: tags.id }).from(tags).where(inArray(tags.id, input.tagIds));
-    if (found.length !== input.tagIds.length) throw new ProjectError("Mindestens ein Tag existiert nicht mehr.");
+  if (input.categoryIds.length > 0) {
+    const found = await db
+      .select({ id: tagCategories.id })
+      .from(tagCategories)
+      .where(and(inArray(tagCategories.id, input.categoryIds), isNull(tagCategories.archivedAt)));
+    if (found.length !== input.categoryIds.length) throw new ProjectError("Mindestens eine Tag-Kategorie existiert nicht mehr.");
   }
 }
 
@@ -426,9 +439,11 @@ async function writeRelations(db: Db, projectId: string, input: ProjectInput) {
   if (input.members.length > 0) {
     await db.insert(projectMembers).values(input.members.map((m) => ({ projectId, ...m })));
   }
-  await db.delete(projectTags).where(eq(projectTags.projectId, projectId));
-  if (input.tagIds.length > 0) {
-    await db.insert(projectTags).values(input.tagIds.map((tagId) => ({ projectId, tagId })));
+  await db.delete(projectTagCategories).where(eq(projectTagCategories.projectId, projectId));
+  if (input.categoryIds.length > 0) {
+    await db
+      .insert(projectTagCategories)
+      .values(input.categoryIds.map((categoryId) => ({ projectId, categoryId })));
   }
 }
 
@@ -444,7 +459,6 @@ function projectValues(input: ProjectInput) {
     hourlyRateCents: input.hourlyRateCents,
     budgetType: input.budgetType,
     budgetValue: input.budgetValue,
-    tagMode: input.tagMode,
   };
 }
 

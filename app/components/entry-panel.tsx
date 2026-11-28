@@ -48,7 +48,7 @@ export function EntryPanel({
   userId: string;
   projects: BookableProject[];
   recentProjectIds: string[];
-  tags: { id: string; name: string }[];
+  tags: { id: string; name: string; categoryName: string }[];
   locked: boolean;
   onClose: () => void;
 }) {
@@ -338,36 +338,43 @@ export function EntryPanel({
             )}
           </div>
 
-          {/* Tags */}
-          {project && project.tagMode !== "none" && allowedTags.length > 0 && (
-            <div className="border-b border-gray-alpha-400 px-5 py-3">
-              <div className="text-label-14 mb-2 flex items-center gap-2 text-gray-900">
+          {/* Tags, gruppiert nach Kategorie */}
+          {allowedTags.length > 0 && (
+            <div className="flex flex-col gap-3 border-b border-gray-alpha-400 px-5 py-3">
+              <div className="text-label-14 flex items-center gap-2 text-gray-900">
                 <TagIcon size={16} />
                 Tags
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {allowedTags.map((t) => {
-                  const active = tagIds.includes(t.id);
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      disabled={locked}
-                      aria-pressed={active}
-                      onClick={() =>
-                        setTagIds((ids) => (active ? ids.filter((id) => id !== t.id) : [...ids, t.id]))
-                      }
-                      className={`text-label-13 h-7 rounded-full border px-3 ${
-                        active
-                          ? "border-gray-1000 bg-gray-1000 text-white"
-                          : "border-gray-alpha-400 hover:bg-gray-100"
-                      }`}
-                    >
-                      {t.name}
-                    </button>
-                  );
-                })}
-              </div>
+              {[...new Set(allowedTags.map((t) => t.categoryName))].map((category) => (
+                <div key={category}>
+                  <div className="text-label-12 mb-1.5 text-gray-900 uppercase">{category}</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {allowedTags
+                      .filter((t) => t.categoryName === category)
+                      .map((t) => {
+                        const active = tagIds.includes(t.id);
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            disabled={locked}
+                            aria-pressed={active}
+                            onClick={() =>
+                              setTagIds((ids) => (active ? ids.filter((id) => id !== t.id) : [...ids, t.id]))
+                            }
+                            className={`text-label-13 h-7 rounded-full border px-3 ${
+                              active
+                                ? "border-gray-1000 bg-gray-1000 text-white"
+                                : "border-gray-alpha-400 hover:bg-gray-100"
+                            }`}
+                          >
+                            {t.name}
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
 

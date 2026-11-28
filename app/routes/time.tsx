@@ -8,12 +8,16 @@ import { getDb } from "~/db";
 import { requireUser } from "~/lib/auth.server";
 import {
   addDays,
+  addMonths,
   formatDayHeader,
+  formatMonth,
+  monthGridDays,
   formatRange,
   isIsoDate,
   todayInBerlin,
   weekDays,
 } from "~/lib/dates";
+import { colorDot } from "~/lib/colors";
 import { formatDuration } from "~/lib/format";
 import {
   createEntry,
@@ -25,13 +29,13 @@ import {
   listBookableProjects,
   listEntries,
   listRecentProjectIds,
-  listTags,
   readEntryInput,
   resizeEntry,
   startTimer,
   stopTimer,
   updateEntry,
 } from "~/lib/time-entries.server";
+import { listActiveTags } from "~/lib/tags.server";
 import { useNow } from "~/lib/use-now";
 import type { Route } from "./+types/time";
 
@@ -47,8 +51,9 @@ export async function loader({ request }: Route.LoaderArgs) {
   const today = todayInBerlin();
   const dateParam = url.searchParams.get("datum");
   const date = isIsoDate(dateParam) ? dateParam : today;
-  const view = url.searchParams.get("ansicht") === "tag" ? "day" : "week";
-  const days = view === "week" ? weekDays(date) : [date];
+  const ansicht = url.searchParams.get("ansicht");
+  const view: "day" | "week" | "month" = ansicht === "tag" ? "day" : ansicht === "monat" ? "month" : "week";
+  const days = view === "week" ? weekDays(date) : view === "month" ? monthGridDays(date) : [date];
 
   const people = user.role === "admin" ? await listActiveUsers(db) : [];
   const personParam = url.searchParams.get("person");
@@ -57,10 +62,10 @@ export async function loader({ request }: Route.LoaderArgs) {
       ? personParam
       : user.id;
 
-  const tags = await listTags(db);
+  const tags = await listActiveTags(db);
   const [entries, projects, recentProjectIds, lockedUntil] = await Promise.all([
     listEntries(db, person, days[0], days[days.length - 1]),
-    listBookableProjects(db, person, tags.map((t) => t.id)),
+    listBookableProjects(db, person, tags),
     listRecentProjectIds(db, person),
     getLockedUntil(db),
   ]);
@@ -142,7 +147,8 @@ export default function TimePage({ loaderData }: Route.ComponentProps) {
   }, [days, entries]);
 
   const totalFor = (list: typeof entries) => list.reduce((sum, e) => sum + entryMinutes(e, now), 0);
-  const rangeTotal = totalFor(entries);
+  // Monatsansicht: nur Tage des Monats zählen, nicht die angrenzenden Wochen.
+  const rangeTotal = totalFor(view === "month" ? entries.filter((e) => e.date.startsWith(date.slice(0, 7))) : entries);
   const isLocked = (d: string) => lockedUntil !== null && d <= lockedUntil;
 
   function href(changes: Record<string, string | null>) {
@@ -156,6 +162,8 @@ export default function TimePage({ loaderData }: Route.ComponentProps) {
   }
 
   const step = view === "week" ? 7 : 1;
+  const prevDate = view === "month" ? addMonths(date, -1) : addDays(date, -step);
+  const nextDate = view === "month" ? addMonths(date, 1) : addDays(date, step);
   const editingEntry = panel?.mode === "edit" ? entries.find((e) => e.id === panel.id) : undefined;
 
   return (
@@ -165,11 +173,12 @@ export default function TimePage({ loaderData }: Route.ComponentProps) {
         <div className="flex rounded-base bg-gray-100 p-0.5">
           {(
             [
-              ["tag", "Tag"],
-              ["woche", "Woche"],
+              ["tag", "Tag", "day"],
+              ["woche", "Woche", "week"],
+              ["monat", "Monat", "month"],
             ] as const
-          ).map(([key, label]) => {
-            const active = (key === "tag") === (view === "day");
+          ).map(([key, label, v]) => {
+            const active = view === v;
             return (
               <Link
                 key={key}
@@ -182,21 +191,18 @@ export default function TimePage({ loaderData }: Route.ComponentProps) {
               </Link>
             );
           })}
-          <span title="Monatsansicht folgt" className="text-button-14 cursor-not-allowed px-3 py-1 text-gray-600">
-            Monat
-          </span>
         </div>
 
         <div className="flex items-center">
           <Link
-            to={href({ datum: addDays(date, -step) })}
+            to={href({ datum: prevDate })}
             aria-label="Zurück"
             className="flex size-8 items-center justify-center rounded-l-base border border-gray-alpha-400 hover:bg-gray-100"
           >
             <ChevronLeftIcon />
           </Link>
           <Link
-            to={href({ datum: addDays(date, step) })}
+            to={href({ datum: nextDate })}
             aria-label="Weiter"
             className="-ml-px flex size-8 items-center justify-center border border-gray-alpha-400 hover:bg-gray-100"
           >
@@ -204,7 +210,7 @@ export default function TimePage({ loaderData }: Route.ComponentProps) {
           </Link>
           <span className="text-label-14 -ml-px flex h-8 items-center gap-2 rounded-r-base border border-gray-alpha-400 px-3">
             <CalendarIcon size={14} />
-            {formatRange(days[0], days[days.length - 1])}
+            {view === "month" ? formatMonth(date) : formatRange(days[0], days[days.length - 1])}
           </span>
         </div>
 
@@ -217,7 +223,7 @@ export default function TimePage({ loaderData }: Route.ComponentProps) {
 
         <span
           className="text-label-14-mono flex h-8 items-center rounded-base border border-gray-alpha-400 px-3"
-          title={view === "week" ? "Summe der Woche" : "Summe des Tages"}
+          title={view === "week" ? "Summe der Woche" : view === "month" ? "Summe des Monats" : "Summe des Tages"}
           suppressHydrationWarning
         >
           {formatDuration(rangeTotal)}
@@ -228,7 +234,7 @@ export default function TimePage({ loaderData }: Route.ComponentProps) {
             aria-label="Person"
             value={person}
             onChange={(e) => navigate(href({ person: e.currentTarget.value }))}
-            className="text-label-14 ml-auto h-8 rounded-base border border-gray-alpha-400 bg-background-100 px-2 hover:bg-gray-100"
+            className="text-label-14 ml-auto h-8 rounded-base border border-gray-alpha-400 bg-background-100 hover:bg-gray-100"
           >
             {people.map((p) => (
               <option key={p.id} value={p.id}>
@@ -245,7 +251,20 @@ export default function TimePage({ loaderData }: Route.ComponentProps) {
         </p>
       )}
 
+      {view === "month" && (
+        <MonthGrid
+          days={days}
+          month={date.slice(0, 7)}
+          today={today}
+          entriesByDay={entriesByDay}
+          now={now}
+          isLocked={isLocked}
+          dayHref={(d) => href({ ansicht: "tag", datum: d })}
+        />
+      )}
+
       {/* Tagesspalten */}
+      {view !== "month" && (
       <div className={`grid flex-1 ${view === "week" ? "grid-cols-7" : "max-w-xl grid-cols-1"}`}>
         {days.map((d) => {
           const list = entriesByDay.get(d) ?? [];
@@ -303,6 +322,7 @@ export default function TimePage({ loaderData }: Route.ComponentProps) {
           );
         })}
       </div>
+      )}
 
       {panel && (panel.mode === "new" || editingEntry) && (
         <EntryPanel
@@ -317,6 +337,96 @@ export default function TimePage({ loaderData }: Route.ComponentProps) {
           onClose={() => setPanel(null)}
         />
       )}
+    </div>
+  );
+}
+
+type DayEntries = Map<string, Route.ComponentProps["loaderData"]["entries"]>;
+
+/** Monatsansicht: kompakte Tageszellen mit Summe und Projekten (PRD 3.1). */
+function MonthGrid({
+  days,
+  month,
+  today,
+  entriesByDay,
+  now,
+  isLocked,
+  dayHref,
+}: {
+  days: string[];
+  month: string;
+  today: string;
+  entriesByDay: DayEntries;
+  now: number;
+  isLocked: (d: string) => boolean;
+  dayHref: (d: string) => string;
+}) {
+  const weekdays = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+  return (
+    <div className="flex flex-1 flex-col">
+      <div className="grid grid-cols-7 border-b border-gray-alpha-400">
+        {weekdays.map((w) => (
+          <div key={w} className="text-label-12 px-3 py-2 text-gray-900 uppercase">
+            {w}
+          </div>
+        ))}
+      </div>
+      <div className="grid flex-1 auto-rows-fr grid-cols-7">
+        {days.map((d) => {
+          const list = entriesByDay.get(d) ?? [];
+          const inMonth = d.startsWith(month);
+          const total = list.reduce((sum, e) => sum + entryMinutes(e, now), 0);
+          // Pro Projekt zusammenfassen, größte zuerst.
+          const byProject = new Map<string, { name: string; color: string; minutes: number }>();
+          for (const e of list) {
+            const p = byProject.get(e.projectId) ?? {
+              name: e.projectName,
+              color: e.color,
+              minutes: 0,
+            };
+            p.minutes += entryMinutes(e, now);
+            byProject.set(e.projectId, p);
+          }
+          const projects = [...byProject.values()].sort((a, b) => b.minutes - a.minutes);
+          return (
+            <Link
+              key={d}
+              to={dayHref(d)}
+              className={`flex min-h-28 flex-col gap-1 border-r border-b border-gray-alpha-400 p-2 hover:bg-gray-100 ${
+                inMonth ? "" : "bg-background-200 text-gray-700"
+              } ${isLocked(d) ? "bg-gray-100" : ""}`}
+            >
+              <div className="flex items-center justify-between">
+                <span
+                  className={`text-label-13 flex size-6 items-center justify-center rounded-full ${
+                    d === today ? "bg-blue-700 font-medium text-white" : ""
+                  }`}
+                >
+                  {Number(d.slice(8))}
+                </span>
+                {isLocked(d) && <LockIcon size={12} className="text-gray-900" aria-label="gesperrt" />}
+                {total > 0 && (
+                  <span className="text-label-13-mono font-medium" suppressHydrationWarning>
+                    {formatDuration(total)}
+                  </span>
+                )}
+              </div>
+              {projects.slice(0, 3).map((p) => (
+                <span key={p.name} className="text-label-12 flex items-center gap-1.5">
+                  <span className={`size-2 shrink-0 rounded-full ${colorDot(p.color)}`} />
+                  <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                  <span className="text-label-12-mono shrink-0 text-gray-900" suppressHydrationWarning>
+                    {formatDuration(p.minutes)}
+                  </span>
+                </span>
+              ))}
+              {projects.length > 3 && (
+                <span className="text-label-12 text-gray-900">+{projects.length - 3} weitere</span>
+              )}
+            </Link>
+          );
+        })}
+      </div>
     </div>
   );
 }

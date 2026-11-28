@@ -193,6 +193,13 @@ export default function ProjectDetailPage({ loaderData, actionData }: Route.Comp
         </div>
       </section>
 
+      <section className="mt-6">
+        <h2 className="text-heading-20">Tag-Kategorien</h2>
+        <p className="text-copy-14 mt-2 text-gray-900">
+          {project.tagCategories.length > 0 ? project.tagCategories.join(", ") : "Keine – beim Erfassen stehen keine Tags zur Auswahl."}
+        </p>
+      </section>
+
       {/* Einträge im Zeitraum */}
       <section className="mt-8">
         <div className="flex flex-wrap items-end justify-between gap-3">

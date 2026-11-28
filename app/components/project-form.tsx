@@ -3,7 +3,7 @@ import { Form, Link, useFetcher, useNavigation } from "react-router";
 
 import { CloseIcon } from "~/components/icons";
 import { ColorPicker, ErrorBox, Field, Section, btn, input } from "~/components/ui";
-import { colorDot, colorSurface } from "~/lib/colors";
+import { colorDot } from "~/lib/colors";
 import { centsToInput, minutesToHoursInput } from "~/lib/money";
 
 export type ProjectFormDefaults = {
@@ -18,8 +18,7 @@ export type ProjectFormDefaults = {
   members: { userId: string; hourlyRateCents: number | null }[];
   budgetType: "none" | "hours" | "money";
   budgetValue: number | null;
-  tagMode: "none" | "all" | "selected";
-  tagIds: string[];
+  categoryIds: string[];
 };
 
 type ClientOption = { id: string; name: string; color: string };
@@ -29,7 +28,7 @@ export function ProjectForm({
   defaults,
   clients: initialClients,
   users,
-  tags,
+  categories,
   currentUserId,
   submitLabel,
   cancelTo,
@@ -38,7 +37,7 @@ export function ProjectForm({
   defaults: ProjectFormDefaults;
   clients: ClientOption[];
   users: { id: string; name: string }[];
-  tags: { id: string; name: string }[];
+  categories: { id: string; name: string; tags: { id: string; name: string }[] }[];
   currentUserId: string;
   submitLabel: string;
   cancelTo: string;
@@ -53,11 +52,9 @@ export function ProjectForm({
   const [useClientColor, setUseClientColor] = useState(defaults.useClientColor);
   const [members, setMembers] = useState(defaults.members);
   const [budgetType, setBudgetType] = useState(defaults.budgetType);
-  const [tagMode, setTagMode] = useState(defaults.tagMode);
-  const [tagIds, setTagIds] = useState(defaults.tagIds);
+  const [categoryIds, setCategoryIds] = useState(defaults.categoryIds);
 
   const client = clients.find((c) => c.id === clientId);
-  const effectiveColor = useClientColor && client ? client.color : color;
   const userName = (id: string) => users.find((u) => u.id === id)?.name ?? "Unbekannt";
   const addable = users.filter((u) => !members.some((m) => m.userId === u.id));
 
@@ -118,7 +115,7 @@ export function ProjectForm({
           <textarea name="description" rows={2} defaultValue={defaults.description} className={`${input} h-auto py-2`} />
         </Field>
 
-        <Field label="Externe ID" hint="Optional, z. B. Angebots- oder Auftragsnummer. Erscheint im Kalender und im Export.">
+        <Field label="Angebot Nr." hint="Optional. Erscheint im Kalender und im Export.">
           <input name="externalId" defaultValue={defaults.externalId} className={`${input} font-mono`} placeholder="AG-10_26-2557" />
         </Field>
 
@@ -126,13 +123,6 @@ export function ProjectForm({
           <input type="checkbox" name="requireNote" defaultChecked={defaults.requireNote} />
           Notiz beim Buchen auf dieses Projekt verlangen
         </label>
-
-        <div className="flex items-center gap-3">
-          <span className={`text-heading-14 flex h-10 items-center rounded-medium px-3 ${colorSurface(effectiveColor)}`}>
-            Vorschau
-          </span>
-          <span className="text-copy-13 text-gray-900">So erscheint das Projekt im Kalender.</span>
-        </div>
       </Section>
 
       <Section
@@ -259,55 +249,51 @@ export function ProjectForm({
         )}
       </Section>
 
-      <Section title="Tags" description="Tags beschreiben, woran gearbeitet wurde (z. B. Konzept, Design).">
+      <Section
+        title="Tags"
+        description="Wähle die Tag-Kategorien, deren Tags beim Erfassen auf dieses Projekt zur Auswahl stehen. Ohne Kategorie gibt es keine Tags."
+      >
         <div className="flex flex-col gap-2">
-          {(
-            [
-              ["none", "Keine Tags", "Einträge können nicht getaggt werden."],
-              ["all", "Alle Tags", "Alle Workspace-Tags sind erlaubt."],
-              ["selected", "Ausgewählte Tags", "Nur die unten gewählten Tags sind erlaubt."],
-            ] as const
-          ).map(([value, label, hint]) => (
-            <label key={value} className="text-label-14 flex items-start gap-2">
-              <input
-                type="radio"
-                name="tagMode"
-                value={value}
-                checked={tagMode === value}
-                onChange={() => setTagMode(value)}
-                className="mt-0.5"
-              />
-              <span>
-                <span className="font-medium">{label}</span> <span className="text-gray-900">– {hint}</span>
-              </span>
-            </label>
-          ))}
+          {categories.map((c) => {
+            const active = categoryIds.includes(c.id);
+            return (
+              <label
+                key={c.id}
+                className={`flex cursor-pointer items-start gap-3 rounded-base border px-3 py-2.5 ${
+                  active ? "border-gray-1000 bg-gray-100" : "border-gray-alpha-400 hover:bg-gray-100"
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  name="tagCategoryId"
+                  value={c.id}
+                  checked={active}
+                  onChange={() =>
+                    setCategoryIds((ids) => (active ? ids.filter((id) => id !== c.id) : [...ids, c.id]))
+                  }
+                  className="mt-1"
+                />
+                <span className="flex min-w-0 flex-col gap-1.5">
+                  <span className="text-label-14 font-medium">{c.name}</span>
+                  <span className="flex flex-wrap gap-1">
+                    {c.tags.map((t) => (
+                      <span key={t.id} className="text-label-12 rounded-full border border-gray-alpha-400 bg-background-100 px-2 py-0.5">
+                        {t.name}
+                      </span>
+                    ))}
+                    {c.tags.length === 0 && <span className="text-label-12 text-gray-900">Noch keine Tags</span>}
+                  </span>
+                </span>
+              </label>
+            );
+          })}
+          {categories.length === 0 && (
+            <p className="text-copy-14 text-gray-900">Es gibt noch keine Tag-Kategorien.</p>
+          )}
         </div>
-        {tagMode === "selected" && (
-          <div className="flex flex-wrap gap-1.5">
-            {tags.map((t) => {
-              const active = tagIds.includes(t.id);
-              return (
-                <label
-                  key={t.id}
-                  className={`text-label-13 flex h-7 cursor-pointer items-center rounded-full border px-3 ${
-                    active ? "border-gray-1000 bg-gray-1000 text-white" : "border-gray-alpha-400 hover:bg-gray-100"
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    name="tagId"
-                    value={t.id}
-                    checked={active}
-                    onChange={() => setTagIds((ids) => (active ? ids.filter((id) => id !== t.id) : [...ids, t.id]))}
-                    className="sr-only"
-                  />
-                  {t.name}
-                </label>
-              );
-            })}
-          </div>
-        )}
+        <Link to="/tags" className="text-label-14 text-gray-900 underline hover:text-gray-1000">
+          Tags und Kategorien verwalten
+        </Link>
       </Section>
 
       <div className="flex items-center gap-2">

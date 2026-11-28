@@ -21,11 +21,13 @@ import {
   timeToMinutes,
 } from "~/lib/dates";
 import { elapsedMinutes } from "~/lib/format";
+import type { TagOption } from "~/lib/tags.server";
 
 const {
   clients,
   projectMembers,
-  projectTags,
+  projectTagCategories,
+  tagCategories,
   projects,
   settings,
   tags,
@@ -70,8 +72,7 @@ export type BookableProject = {
   clientName: string;
   color: string;
   requireNote: boolean;
-  tagMode: "none" | "all" | "selected";
-  /** Für dieses Projekt erlaubte Tags. */
+  /** Für dieses Projekt erlaubte Tags (aus den zugewiesenen Kategorien). */
   tagIds: string[];
 };
 
@@ -155,19 +156,12 @@ export async function listEntries(
   }));
 }
 
-export async function listTags(db: Db) {
-  return db
-    .select({ id: tags.id, name: tags.name })
-    .from(tags)
-    .where(isNull(tags.archivedAt))
-    .orderBy(asc(tags.name));
-}
 
 /** Aktive Projekte, denen die Person zugewiesen ist (nur darauf darf sie buchen). */
 export async function listBookableProjects(
   db: Db,
   userId: string,
-  allTagIds: string[],
+  activeTags: TagOption[],
 ): Promise<BookableProject[]> {
   const rows = await db
     .select({
@@ -177,7 +171,6 @@ export async function listBookableProjects(
       color: projects.color,
       useClientColor: projects.useClientColor,
       requireNote: projects.requireNote,
-      tagMode: projects.tagMode,
       clientName: clients.name,
       clientColor: clients.color,
     })
@@ -193,17 +186,17 @@ export async function listBookableProjects(
     )
     .orderBy(asc(projects.name));
 
-  const selected = rows.filter((r) => r.tagMode === "selected").map((r) => r.id);
-  const selectedTags = new Map<string, string[]>();
-  for (const ids of chunks(selected)) {
-    const tagRows = await db
+  // Tags eines Projekts = aktive Tags der ihm zugewiesenen Kategorien.
+  const categoriesByProject = new Map<string, Set<string>>();
+  for (const ids of chunks(rows.map((r) => r.id))) {
+    const links = await db
       .select()
-      .from(projectTags)
-      .where(inArray(projectTags.projectId, ids));
-    for (const t of tagRows) {
-      const list = selectedTags.get(t.projectId) ?? [];
-      list.push(t.tagId);
-      selectedTags.set(t.projectId, list);
+      .from(projectTagCategories)
+      .where(inArray(projectTagCategories.projectId, ids));
+    for (const l of links) {
+      const set = categoriesByProject.get(l.projectId) ?? new Set<string>();
+      set.add(l.categoryId);
+      categoriesByProject.set(l.projectId, set);
     }
   }
 
@@ -214,13 +207,7 @@ export async function listBookableProjects(
     clientName: r.clientName,
     color: r.useClientColor ? r.clientColor : r.color,
     requireNote: r.requireNote,
-    tagMode: r.tagMode,
-    tagIds:
-      r.tagMode === "all"
-        ? allTagIds
-        : r.tagMode === "selected"
-          ? (selectedTags.get(r.id) ?? [])
-          : [],
+    tagIds: activeTags.filter((t) => categoriesByProject.get(r.id)?.has(t.categoryId)).map((t) => t.id),
   }));
 }
 
@@ -334,7 +321,7 @@ async function validate(
 
   if (!input.projectId) throw new EntryError("Bitte ein Projekt wählen.");
   const project = await db
-    .select({ requireNote: projects.requireNote, tagMode: projects.tagMode })
+    .select({ requireNote: projects.requireNote })
     .from(projectMembers)
     .innerJoin(projects, eq(projectMembers.projectId, projects.id))
     .where(
@@ -370,14 +357,19 @@ async function validate(
 
   const tagIds = [...new Set(input.tagIds)];
   if (tagIds.length > 0) {
-    if (project.tagMode === "none") throw new EntryError("Für dieses Projekt sind keine Tags erlaubt.");
-    const allowed =
-      project.tagMode === "selected"
-        ? await db
-            .select({ id: projectTags.tagId })
-            .from(projectTags)
-            .where(eq(projectTags.projectId, input.projectId))
-        : await db.select({ id: tags.id }).from(tags).where(isNull(tags.archivedAt));
+    // Erlaubt: aktive Tags aus den Kategorien, die dem Projekt zugewiesen sind.
+    const allowed = await db
+      .select({ id: tags.id })
+      .from(tags)
+      .innerJoin(projectTagCategories, eq(projectTagCategories.categoryId, tags.categoryId))
+      .innerJoin(tagCategories, eq(tagCategories.id, tags.categoryId))
+      .where(
+        and(
+          eq(projectTagCategories.projectId, input.projectId),
+          isNull(tags.archivedAt),
+          isNull(tagCategories.archivedAt),
+        ),
+      );
     const allowedSet = new Set(allowed.map((t) => t.id));
     if (tagIds.some((id) => !allowedSet.has(id))) {
       throw new EntryError("Mindestens ein Tag ist für dieses Projekt nicht erlaubt.");

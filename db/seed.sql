@@ -9,9 +9,9 @@ INSERT OR IGNORE INTO clients (id, name, color, created_by, created_at) VALUES
   ('c-intern', 'HelloNew', 'blue', 'u-admin', unixepoch() * 1000),
   ('c-demo', 'Beispielkunde GmbH', 'green', 'u-admin', unixepoch() * 1000);
 
-INSERT OR IGNORE INTO projects (id, client_id, name, color, external_id, hourly_rate_cents, budget_type, budget_value, tag_mode, created_by, created_at) VALUES
-  ('p-intern', 'c-intern', 'Intern', 'blue', NULL, NULL, 'none', NULL, 'all', 'u-admin', unixepoch() * 1000),
-  ('p-poster', 'c-demo', 'AI Art Poster', 'green', 'AG-10_26-2557', 12000, 'money', 570000, 'selected', 'u-admin', unixepoch() * 1000);
+INSERT OR IGNORE INTO projects (id, client_id, name, color, external_id, hourly_rate_cents, budget_type, budget_value, created_by, created_at) VALUES
+  ('p-intern', 'c-intern', 'Intern', 'blue', NULL, NULL, 'none', NULL, 'u-admin', unixepoch() * 1000),
+  ('p-poster', 'c-demo', 'AI Art Poster', 'green', 'AG-10_26-2557', 12000, 'money', 570000, 'u-admin', unixepoch() * 1000);
 
 INSERT OR IGNORE INTO project_members (project_id, user_id, hourly_rate_cents) VALUES
   ('p-intern', 'u-admin', NULL),
@@ -19,15 +19,20 @@ INSERT OR IGNORE INTO project_members (project_id, user_id, hourly_rate_cents) V
   ('p-poster', 'u-admin', NULL),
   ('p-poster', 'u-member', 9500);
 
-INSERT OR IGNORE INTO tags (id, name) VALUES
-  ('t-konzept', 'Konzept'),
-  ('t-design', 'Design'),
-  ('t-meeting', 'Meeting'),
-  ('t-abstimmung', 'Abstimmung');
+INSERT OR IGNORE INTO tag_categories (id, name, created_at) VALUES
+  ('tc-kreation', 'Kreation', unixepoch() * 1000),
+  ('tc-kommunikation', 'Kommunikation', unixepoch() * 1000);
 
-INSERT OR IGNORE INTO project_tags (project_id, tag_id) VALUES
-  ('p-poster', 't-konzept'),
-  ('p-poster', 't-design');
+INSERT OR IGNORE INTO tags (id, name, category_id) VALUES
+  ('t-konzept', 'Konzept', 'tc-kreation'),
+  ('t-design', 'Design', 'tc-kreation'),
+  ('t-meeting', 'Meeting', 'tc-kommunikation'),
+  ('t-abstimmung', 'Abstimmung', 'tc-kommunikation');
+
+INSERT OR IGNORE INTO project_tag_categories (project_id, category_id) VALUES
+  ('p-intern', 'tc-kommunikation'),
+  ('p-poster', 'tc-kreation'),
+  ('p-poster', 'tc-kommunikation');
 
 INSERT OR IGNORE INTO settings (id, agency_name) VALUES (1, 'HelloNew');
 

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Entwurf v0.2 (offene Punkte geklärt) |
+| **Status** | v0.3 (Monatsansicht, Tag-Kategorien) |
 | **Stand** | 28.11.2026 |
 | **Owner** | Fabrice Pöhlmann |
 | **Ziel-Release** | MVP |
@@ -70,7 +70,7 @@ Mitarbeiter der Agentur sollen ihre Arbeitszeit **täglich und minutengenau** au
 - Die **Dauer lässt sich per Ziehen** am unteren Griff des Blocks ändern (in 5-Minuten-Schritten, beim Loslassen gespeichert).
 - Gesperrte Tage werden sichtbar markiert und sind nicht bearbeitbar.
 
-**Monatsansicht:** kompakte Tageszellen mit Tagessumme und Projektfarben-Punkten. Ein Klick wechselt in die Tagesansicht.
+**Monatsansicht:** Kalenderraster Mo–So über den ganzen Monat. Jede Tageszelle zeigt Tagessumme und bis zu drei Projekte (Farbpunkt, Name, Dauer), weitere als „+n weitere“. Tage außerhalb des Monats sind ausgegraut. Ein Klick wechselt in die Tagesansicht. Die Summe in der Kopfleiste zählt nur Tage des Monats.
 
 ### 3.2 Erfassungspanel (Zeiteintrag anlegen/bearbeiten)
 
@@ -84,7 +84,7 @@ Das Panel öffnet sich als Seitenpanel von rechts.
 | **Schnellwahl** | – | Buttons **+15m / +30m / +1h** addieren auf die aktuelle Zeit (2 × +30m = 1h). |
 | **Timer** | – | Startet und stoppt die Zeitmessung (siehe 3.3). |
 | **Von & Bis** | optional | Start- und Endzeit. Die Dauer wird daraus berechnet. Ändert man danach die Dauer manuell, verschiebt sich die Endzeit. |
-| **Tags** | optional | Mehrfachauswahl aus den für das Projekt erlaubten Tags. Wird ausgeblendet, wenn das Projekt keine Tags zulässt. |
+| **Tags** | optional | Mehrfachauswahl, gruppiert nach Tag-Kategorie. Angeboten werden die aktiven Tags aller Kategorien, die dem Projekt zugewiesen sind. Ohne zugewiesene Kategorie wird der Bereich ausgeblendet. |
 | **Datum** | ja | Vorbelegt mit dem angeklickten Tag, im Panel änderbar. |
 | **Mehr (…)** | – | Duplizieren, Löschen. |
 
@@ -124,7 +124,7 @@ Das Panel öffnet sich als Seitenpanel von rechts.
 - **Farbe**: Auswahl aus einer kuratierten Palette (Geist-Farbskalen), optional „Kundenfarbe übernehmen“.
 - **Kunde** (Pflicht), mit „Neuen Kunden anlegen“ direkt im Formular.
 - **Beschreibung** (optional).
-- **Externe ID** (optional), z. B. Angebots- oder Auftragsnummer wie `AG-10_26-2557`.
+- **Angebot Nr.** (optional), z. B. `AG-10_26-2557`.
 - **Notiz beim Buchen erforderlich** (Checkbox).
 
 *Personen & Stundensätze*
@@ -146,9 +146,8 @@ Das Panel öffnet sich als Seitenpanel von rechts.
 - Buchungen über das Budget hinaus bleiben erlaubt.
 
 *Tags*
-- **Keine Tags**: Einträge dürfen nicht getaggt werden.
-- **Alle Tags**: alle Workspace-Tags sind erlaubt.
-- **Ausgewählte Tags**: nur die gewählten Tags sind erlaubt.
+- Auswahl einer oder mehrerer **Tag-Kategorien** (siehe 3.6). Deren Tags stehen beim Buchen auf das Projekt zur Auswahl.
+- Keine Kategorie gewählt = keine Tags für dieses Projekt.
 
 **Archivieren statt Löschen:** Archivierte Projekte sind nicht mehr buchbar, bleiben aber in Exporten und Auswertungen erhalten. Bearbeiten und archivieren dürfen der Ersteller und Admins. Endgültig löschen können nur Admins, und nur Projekte ohne Einträge.
 
@@ -159,9 +158,13 @@ Das Panel öffnet sich als Seitenpanel von rechts.
 - Anlegen/Bearbeiten: **Name** (Pflicht) und **Farbe**. Jeder Mitarbeiter darf Kunden anlegen.
 - Archivieren wie bei Projekten.
 
-### 3.6 Tags
-- Workspace-weite Tag-Liste (z. B. Konzept, Design, Meeting, Abstimmung). Admins verwalten sie.
-- Mehrere Tags pro Eintrag sind möglich.
+### 3.6 Tags und Tag-Kategorien
+- Tags gelten für den ganzen Workspace und sind in **Kategorien** eingeteilt (z. B. „Leistungsart“: Konzept, Design, Reinzeichnung; „Kommunikation“: Meeting, Abstimmung).
+- Jeder Tag gehört zu genau einer Kategorie. Tag-Namen sind workspace-weit eindeutig.
+- **Seite „Tags“:** Admins legen Kategorien und Tags an, benennen sie um und archivieren sie. Mitarbeiter sehen die Seite nur lesend.
+- Archivierte Tags und Kategorien sind nicht mehr auswählbar, bleiben aber an bestehenden Einträgen und in Exporten erhalten.
+- Im Projekt werden Kategorien zugewiesen (3.4). Beim Erfassen stehen die Tags dieser Kategorien zur Auswahl, gruppiert nach Kategorie.
+- Mehrere Tags pro Eintrag sind möglich. Der Server prüft, dass nur Tags aus den Kategorien des Projekts gesetzt werden.
 
 ### 3.7 Kunden-Export (PDF / CSV / Excel)
 - Start aus der Projektdetailseite. Ein Export umfasst genau ein Projekt und einen Zeitraum.
@@ -252,12 +255,13 @@ Das Panel öffnet sich als Seitenpanel von rechts.
 users            id, email, name, role(admin|member), active, created_at
 clients          id, name, color, archived_at, created_by, created_at
 projects         id, client_id, name, color, use_client_color, description,
-                 external_id, require_note, hourly_rate_cents,
+                 external_id (= Angebot Nr.), require_note, hourly_rate_cents,
                  budget_type(none|hours|money), budget_value,
-                 tag_mode(none|all|selected), archived_at, created_by, created_at
+                 archived_at, created_by, created_at
 project_members  project_id, user_id, hourly_rate_cents (nullable = Projektsatz)
-tags             id, name, archived_at
-project_tags     project_id, tag_id            (bei tag_mode = selected)
+tag_categories   id, name, archived_at, created_at
+tags             id, name, category_id, archived_at
+project_tag_categories  project_id, category_id
 time_entries     id, user_id, project_id, date, duration_minutes,
                  start_time, end_time (nullable), note,
                  timer_started_at (nullable),
@@ -312,8 +316,10 @@ settings         locked_until (Datum, nullable), agency_logo, updated_by, update
 | Export | Nur pro Projekt |
 | Satzänderung | Wirkt rückwirkend auf alle Einträge |
 | Projektrechte | Bearbeiten/Archivieren: Ersteller + Admin; Löschen: nur Admin, nur ohne Einträge |
-| PDF-Kopf | Agentur-Logo, Kunde, Projekt, externe ID, Zeitraum, Erstelldatum |
+| PDF-Kopf | Agentur-Logo, Kunde, Projekt, Angebot Nr., Zeitraum, Erstelldatum |
 | Schnelles Ausfüllen | Zuletzt genutzte Projekte oben im Dropdown |
+| Tags | Workspace-Tags in Kategorien; Projekte bekommen Kategorien zugewiesen (28.11.2026) |
+| Bezeichnung | „Angebot Nr.“ statt „Externe ID“ (28.11.2026) |
 
 ### Noch offen
 
