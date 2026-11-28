@@ -270,8 +270,15 @@ export default function TimePage({ loaderData }: Route.ComponentProps) {
           const list = entriesByDay.get(d) ?? [];
           const locked = isLocked(d);
           return (
-            <section key={d} className="flex min-w-0 flex-col border-r border-gray-alpha-400">
-              <div className="sticky top-[57px] z-10 border-b border-gray-alpha-400 bg-background-100 px-3 py-2">
+            <section
+              key={d}
+              className={`flex min-w-0 flex-col border-r border-gray-alpha-400 ${d === today ? "bg-blue-100" : ""}`}
+            >
+              <div
+                className={`sticky top-[57px] z-10 border-b border-gray-alpha-400 px-3 py-2 ${
+                  d === today ? "bg-blue-100" : "bg-background-100"
+                }`}
+              >
                 <div className={`text-label-13 flex items-center gap-1 ${d === today ? "font-medium text-blue-900" : "text-gray-900"}`}>
                   {formatDayHeader(d)}
                   {locked && <LockIcon size={12} aria-label="gesperrt" />}
@@ -393,7 +400,7 @@ function MonthGrid({
               key={d}
               to={dayHref(d)}
               className={`flex min-h-28 flex-col gap-1 border-r border-b border-gray-alpha-400 p-2 hover:bg-gray-100 ${
-                inMonth ? "" : "bg-background-200 text-gray-700"
+                d === today ? "bg-blue-100" : inMonth ? "" : "bg-background-200 text-gray-700"
               } ${isLocked(d) ? "bg-gray-100" : ""}`}
             >
               <div className="flex items-center justify-between">

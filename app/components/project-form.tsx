@@ -148,7 +148,7 @@ export function ProjectForm({
         </Field>
 
         <Field label="Angebot Nr." hint="Optional. Erscheint im Kalender und im Export.">
-          <input name="externalId" defaultValue={defaults.externalId} className={`${input} font-mono`} placeholder="AG-10_26-2557" />
+          <input name="externalId" defaultValue={defaults.externalId} className={`${input} font-mono`} />
         </Field>
 
         <label className="text-label-14 flex items-center gap-2">
