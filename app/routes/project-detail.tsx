@@ -1,7 +1,10 @@
+import { useState } from "react";
 import { data, Form, Link, redirect, useSubmit } from "react-router";
 
+import { ExportDialog } from "~/components/export-dialog";
+
 import { ChevronLeftIcon } from "~/components/icons";
-import { BudgetBar, ErrorBox, btn, input } from "~/components/ui";
+import { BudgetBar, ErrorBox, btn } from "~/components/ui";
 import { getDb } from "~/db";
 import { requireUser } from "~/lib/auth.server";
 import { colorDot } from "~/lib/colors";
@@ -69,6 +72,8 @@ export default function ProjectDetailPage({ loaderData, actionData }: Route.Comp
   const d = loaderData;
   const { project } = d;
   const submit = useSubmit();
+  const [exporting, setExporting] = useState(false);
+  const canExport = d.isMember || d.isAdmin;
   const rangeMinutes = d.entries.reduce((s, e) => s + e.durationMinutes, 0);
   const rangeCents = d.entries.reduce((s, e) => s + (e.amountCents ?? 0), 0);
   const showMoney = d.canSeeMoney && d.entries.some((e) => e.rateCents != null);
@@ -99,9 +104,11 @@ export default function ProjectDetailPage({ loaderData, actionData }: Route.Comp
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <button type="button" disabled title="Folgt im nächsten Schritt" className={btn.secondary}>
-            Exportieren
-          </button>
+          {canExport && (
+            <button type="button" onClick={() => setExporting(true)} className={btn.secondary}>
+              Exportieren
+            </button>
+          )}
           {d.canEdit && (
             <>
               <Form method="post">
@@ -269,6 +276,15 @@ export default function ProjectDetailPage({ loaderData, actionData }: Route.Comp
           </table>
         </div>
       </section>
+      {exporting && (
+        <ExportDialog
+          projectId={project.id}
+          canSeeMoney={d.canSeeMoney}
+          defaultFrom={d.range.from}
+          defaultTo={d.range.to}
+          onClose={() => setExporting(false)}
+        />
+      )}
     </div>
   );
 }

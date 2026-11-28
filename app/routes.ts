@@ -7,6 +7,7 @@ export default [
     route("projekte/neu", "routes/project-new.tsx"),
     route("projekte/:id", "routes/project-detail.tsx"),
     route("projekte/:id/bearbeiten", "routes/project-edit.tsx"),
+    route("projekte/:id/export-daten", "routes/project-export-data.tsx"),
     route("kunden", "routes/clients.tsx"),
   ]),
   route("dev-user", "routes/dev-user.tsx"),
