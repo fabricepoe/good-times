@@ -1,6 +1,13 @@
 import { type RouteConfig, index, layout, route } from "@react-router/dev/routes";
 
 export default [
-  layout("routes/app-layout.tsx", [index("routes/time.tsx")]),
+  layout("routes/app-layout.tsx", [
+    index("routes/time.tsx"),
+    route("projekte", "routes/projects.tsx"),
+    route("projekte/neu", "routes/project-new.tsx"),
+    route("projekte/:id", "routes/project-detail.tsx"),
+    route("projekte/:id/bearbeiten", "routes/project-edit.tsx"),
+    route("kunden", "routes/clients.tsx"),
+  ]),
   route("dev-user", "routes/dev-user.tsx"),
 ] satisfies RouteConfig;

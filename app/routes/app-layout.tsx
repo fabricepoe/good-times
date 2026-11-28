@@ -23,8 +23,8 @@ export async function loader({ request }: Route.LoaderArgs) {
 
 const nav = [
   { to: "/", label: "Zeiterfassung", icon: ClockIcon, ready: true },
-  { to: "/projekte", label: "Projekte (folgt)", icon: FolderIcon, ready: false },
-  { to: "/kunden", label: "Kunden (folgt)", icon: UsersIcon, ready: false },
+  { to: "/projekte", label: "Projekte", icon: FolderIcon, ready: true },
+  { to: "/kunden", label: "Kunden", icon: UsersIcon, ready: true },
   { to: "/reports", label: "Exporte (folgt)", icon: ChartIcon, ready: false },
 ];
 
