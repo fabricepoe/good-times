@@ -198,8 +198,8 @@ Das Panel öffnet sich als Seitenpanel von rechts.
 - Admins setzen eine **globale Sperre** mit Stichtag (z. B. „bis einschließlich 31.10.2026“). Sie gilt für alle Projekte und alle Mitarbeiter.
 - In gesperrten Zeiträumen können Einträge nicht angelegt, geändert oder gelöscht werden. Admins können die Sperre aufheben.
 
-### 3.9 Mitarbeiter & Teams (Admin)
-- Eigene Seite in der Seitennavigation (Personen-Icon; Kunden haben ein Gebäude-Icon).
+### 3.9 Team: Mitarbeiter & Teams (Admin)
+- Eigene Seite **„Team“** (Adresse `/team`, alte Adresse `/mitarbeiter` leitet weiter) in der Seitennavigation (Personen-Icon; Kunden haben ein Gebäude-Icon). Die Seite hat zwei Tabs: „Mitarbeiter“ und „Teams“.
 - **Mitarbeiter:** anlegen und bearbeiten (Name, E-Mail, Rolle, Teams, **Wochenstunden**), deaktivieren statt löschen.
 - **Wochenkapazität:** pro Person die vertragliche Wochenarbeitszeit (Standard 40 h, z. B. 32 h bei Teilzeit). Die Tabelle zeigt je Person Kapazität, in der gewählten Woche erfasste Zeit und einen Auslastungsbalken (grün). Mehr buchen ist erlaubt; dann ist der Balken rot und die Überschreitung steht darunter („+3h 00m“). Wochen lassen sich vor- und zurückblättern (Standard: aktuelle KW). Es bleibt immer mindestens ein aktiver Admin; man kann sich nicht selbst deaktivieren.
 - **Teams:** anlegen, umbenennen, Mitglieder wählen, archivieren. Pro Team sichtbar: Anzahl Personen und Projekte.
@@ -209,7 +209,7 @@ Das Panel öffnet sich als Seitenpanel von rechts.
 
 ### 3.9a Einstellungen (eigenes Konto)
 - Erreichbar über das eigene Namenskürzel unten in der Seitenleiste.
-- **Profil:** Name und E-Mail selbst ändern. Es ist derselbe Datensatz wie unter „Mitarbeiter & Teams“ – Änderungen erscheinen sofort überall (Teams, Projekte, Einträge, Exporte). E-Mails sind eindeutig.
+- **Profil:** Name und E-Mail selbst ändern. Es ist derselbe Datensatz wie auf der Seite „Team“ – Änderungen erscheinen sofort überall (Teams, Projekte, Einträge, Exporte). E-Mails sind eindeutig.
 - **Rolle & Teams:** nur Anzeige; ändern kann das nur ein Admin.
 - **Passwort ändern:** Bereich vorhanden, aktiv mit dem Login (3.10).
 - **Account löschen:** jede Person selbst (der letzte aktive Admin nicht). Löschen = **deaktivieren**: Anmeldung nicht mehr möglich, Person verschwindet aus Auswahllisten, Teams und Projekt-Mitgliederlisten. Zeiteinträge bleiben mit Namen erhalten; Projekt-Zuordnungen samt Stundensätzen bleiben im Hintergrund bestehen, damit Beträge alter Einträge stimmen. Ein Admin kann den Account reaktivieren.
@@ -221,6 +221,10 @@ Das Panel öffnet sich als Seitenpanel von rechts.
 - Anforderung unabhängig von der Methode: Jeder Nutzer ist eindeutig über seine E-Mail identifiziert, und Rollen werden in der App verwaltet.
 
 ---
+
+### 3.12 Seitennavigation
+- Schmale Leiste links mit Icons: Zeiterfassung, Projekte, Kunden, Team, Tags, (Exporte folgt); unten das eigene Namenskürzel (→ Einstellungen).
+- Beim Überfahren mit der Maus (und bei Tastatur-Fokus) erscheint rechts neben jedem Icon ein Tooltip mit dem Seitennamen.
 
 ## 4. Nicht-funktionale Anforderungen
 

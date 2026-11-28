@@ -273,7 +273,7 @@ export async function handlePeopleAction(db: Db, actor: CurrentUser, form: FormD
 
 /* -------------------------------------------------------------------------- */
 /* Eigenes Konto (Seite „Einstellungen“) – derselbe Datensatz wie unter        */
-/* „Mitarbeiter & Teams“, Änderungen wirken überall.                          */
+/* „Team“, Änderungen wirken überall.                                         */
 /* -------------------------------------------------------------------------- */
 
 export async function getOwnAccount(db: Db, userId: string) {

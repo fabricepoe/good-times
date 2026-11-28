@@ -12,7 +12,7 @@ import { handlePeopleAction, listPeopleAndTeams, PeopleError } from "~/lib/peopl
 import type { Route } from "./+types/people";
 
 export function meta({}: Route.MetaArgs) {
-  return [{ title: "Mitarbeiter & Teams – Good Times" }];
+  return [{ title: "Team – Good Times" }];
 }
 
 export async function loader({ request }: Route.LoaderArgs) {
@@ -61,7 +61,7 @@ export default function PeoplePage({ loaderData }: Route.ComponentProps) {
   return (
     <div>
       <PageHeader
-        title="Mitarbeiter & Teams"
+        title="Team"
         actions={
           canManage &&
           (tab === "teams" ? (

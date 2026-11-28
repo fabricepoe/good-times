@@ -51,7 +51,7 @@ export default function SettingsPage({ loaderData, actionData }: Route.Component
       <div className="mx-auto flex max-w-4xl flex-col gap-6 px-8 py-6">
         <Section
           title="Profil"
-          description="Dein Name und deine E-Mail gelten überall in der App – auch unter „Mitarbeiter & Teams“, in Projekten und Exporten."
+          description="Dein Name und deine E-Mail gelten überall in der App – auch unter „Team“, in Projekten und Exporten."
         >
           <Form method="post" className="flex flex-col gap-4">
             <input type="hidden" name="intent" value="update-profile" />
@@ -73,7 +73,7 @@ export default function SettingsPage({ loaderData, actionData }: Route.Component
           </Form>
         </Section>
 
-        <Section title="Rolle & Teams" description="Ändern kann das nur ein Admin unter „Mitarbeiter & Teams“.">
+        <Section title="Rolle & Teams" description="Ändern kann das nur ein Admin unter „Team“.">
           <dl className="grid grid-cols-[8rem_1fr] gap-y-2">
             <dt className="text-label-14 text-gray-900">Rolle</dt>
             <dd className="text-label-14">{account.role === "admin" ? "Admin" : "Mitarbeiter"}</dd>
@@ -88,8 +88,8 @@ export default function SettingsPage({ loaderData, actionData }: Route.Component
             </dd>
           </dl>
           {account.role === "admin" && (
-            <Link to="/mitarbeiter" className="text-label-14 text-gray-900 underline hover:text-gray-1000">
-              Zu „Mitarbeiter & Teams“
+            <Link to="/team" className="text-label-14 text-gray-900 underline hover:text-gray-1000">
+              Zur Seite „Team“
             </Link>
           )}
         </Section>
