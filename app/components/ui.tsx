@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { SearchIcon } from "~/components/icons";
+
 import { PROJECT_COLORS } from "~/lib/colors";
 import { colorDot } from "~/lib/colors";
 
@@ -110,3 +112,49 @@ export function ColorPicker({
     </div>
   );
 }
+
+/** Inhaltsbereich für Listen-Seiten: volle Breite, damit Tabellen nicht je Seite springen. */
+export function PageBody({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <div className={`px-8 py-6 ${className}`}>{children}</div>;
+}
+
+/**
+ * Suchfeld mit Trefferzahl – auf Projekte- und Kundenseite an derselben Stelle.
+ * Muss in einem GET-Formular stehen (Parameter `q`).
+ */
+export function SearchField({
+  placeholder,
+  defaultValue,
+  count,
+  singular,
+  plural,
+}: {
+  placeholder: string;
+  defaultValue: string;
+  count: number;
+  singular: string;
+  plural: string;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <label className="relative w-full max-w-sm">
+        <SearchIcon className="absolute top-1/2 left-3 -translate-y-1/2 text-gray-900" />
+        <input
+          type="search"
+          name="q"
+          defaultValue={defaultValue}
+          placeholder={placeholder}
+          aria-label={placeholder}
+          className={`${input} pl-9`}
+        />
+      </label>
+      <span className="text-label-14 text-gray-900">
+        {count} {count === 1 ? singular : plural}
+      </span>
+    </div>
+  );
+}
+
+/** Einheitliche Filter-Auswahl in Listen. */
+export const filterSelect =
+  "text-label-14 h-9 rounded-base border border-gray-alpha-400 bg-background-100 hover:bg-gray-100";

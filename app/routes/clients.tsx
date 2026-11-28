@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { data, Link, useFetcher, useSearchParams } from "react-router";
+import { data, Form, Link, useFetcher, useSearchParams, useSubmit } from "react-router";
 
 import { PlusIcon } from "~/components/icons";
-import { ColorPicker, ErrorBox, PageHeader, btn, input } from "~/components/ui";
+import { ColorPicker, ErrorBox, PageBody, PageHeader, SearchField, btn, filterSelect, input } from "~/components/ui";
 import { getDb } from "~/db";
 import { requireUser } from "~/lib/auth.server";
 import { colorDot } from "~/lib/colors";
@@ -16,14 +16,15 @@ export function meta({}: Route.MetaArgs) {
 
 export async function loader({ request }: Route.LoaderArgs) {
   const user = await requireUser(request);
-  const showArchived = new URL(request.url).searchParams.get("archiviert") === "1";
-  const clients = await listClients(getDb(), { includeArchived: showArchived });
+  const params = new URL(request.url).searchParams;
+  const status = params.get("status") === "archiviert" ? "archived" : params.get("status") === "alle" ? "all" : "active";
+  const q = (params.get("q") ?? "").trim().toLowerCase();
+  const clients = await listClients(getDb(), { includeArchived: status !== "active" });
   return {
-    clients: clients.map((c) => ({
-      ...c,
-      canEdit: user.role === "admin" || c.createdBy === user.id,
-    })),
-    showArchived,
+    clients: clients
+      .filter((c) => (status === "archived" ? c.archived : true))
+      .filter((c) => !q || c.name.toLowerCase().includes(q))
+      .map((c) => ({ ...c, canEdit: user.role === "admin" || c.createdBy === user.id })),
   };
 }
 
@@ -59,8 +60,10 @@ export async function action({ request }: Route.ActionArgs) {
 type ClientRow = Route.ComponentProps["loaderData"]["clients"][number];
 
 export default function ClientsPage({ loaderData }: Route.ComponentProps) {
-  const { clients, showArchived } = loaderData;
+  const { clients } = loaderData;
   const [params] = useSearchParams();
+  const submit = useSubmit();
+  const hasFilters = params.has("q") || params.has("status");
   const [creating, setCreating] = useState(false);
 
   return (
@@ -80,19 +83,37 @@ export default function ClientsPage({ loaderData }: Route.ComponentProps) {
         }
       />
 
-      <div className="mx-auto max-w-4xl px-8 py-6">
-        {creating && <ClientEditor onDone={() => setCreating(false)} />}
+      <PageBody>
+        {/* Suche und Filter an derselben Stelle wie auf der Projektseite. */}
+        <Form method="get" onChange={(e) => submit(e.currentTarget, { replace: true })} className="flex flex-col gap-3">
+          <SearchField
+            placeholder="Kunden durchsuchen …"
+            defaultValue={params.get("q") ?? ""}
+            count={clients.length}
+            singular="Kunde"
+            plural="Kunden"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <select name="status" defaultValue={params.get("status") ?? ""} aria-label="Status" className={filterSelect}>
+              <option value="">Aktive Kunden</option>
+              <option value="archiviert">Archivierte Kunden</option>
+              <option value="alle">Alle Kunden</option>
+            </select>
+            {hasFilters && (
+              <Link to="/kunden" className={btn.ghost}>
+                Filter zurücksetzen
+              </Link>
+            )}
+          </div>
+        </Form>
 
-        <div className="mt-4 flex justify-end">
-          <Link
-            to={showArchived ? "?" : `?${new URLSearchParams({ ...Object.fromEntries(params), archiviert: "1" })}`}
-            className={btn.ghost}
-          >
-            {showArchived ? "Archivierte ausblenden" : "Archivierte anzeigen"}
-          </Link>
-        </div>
+        {creating && (
+          <div className="mt-4">
+            <ClientEditor onDone={() => setCreating(false)} />
+          </div>
+        )}
 
-        <div className="material-base mt-2 divide-y divide-gray-alpha-400">
+        <div className="material-base mt-6 divide-y divide-gray-alpha-400">
           <div className="text-label-13 grid grid-cols-[1fr_120px_120px_200px] gap-4 bg-background-200 px-4 py-3 text-gray-900">
             <span>Kunde</span>
             <span className="text-right">Aktive Projekte</span>
@@ -103,10 +124,12 @@ export default function ClientsPage({ loaderData }: Route.ComponentProps) {
             <ClientListRow key={c.id} client={c} />
           ))}
           {clients.length === 0 && (
-            <p className="text-copy-14 px-4 py-10 text-center text-gray-900">Noch keine Kunden angelegt.</p>
+            <p className="text-copy-14 px-4 py-10 text-center text-gray-900">
+              {hasFilters ? "Keine Kunden gefunden." : "Noch keine Kunden angelegt."}
+            </p>
           )}
         </div>
-      </div>
+      </PageBody>
     </div>
   );
 }

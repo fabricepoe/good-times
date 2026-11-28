@@ -101,7 +101,7 @@ export default function PeoplePage({ loaderData }: Route.ComponentProps) {
         </nav>
       </PageHeader>
 
-      <div className="mx-auto flex max-w-7xl flex-col gap-10 px-8 py-6">
+      <div className="flex flex-col gap-10 px-8 py-6">
         {!canManage && (
           <p className="text-copy-14 text-gray-900">Anlegen und Bearbeiten können nur Admins.</p>
         )}

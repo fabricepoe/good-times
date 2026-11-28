@@ -52,7 +52,7 @@ export default function TagsPage({ loaderData }: Route.ComponentProps) {
         }
       />
 
-      <div className="mx-auto max-w-4xl px-8 py-6">
+      <div className="px-8 py-6">
         <p className="text-copy-14 max-w-2xl text-gray-900">
           Tags gelten für den ganzen Workspace und sind in Kategorien sortiert. Im Projekt wählst du, welche
           Kategorien zur Verfügung stehen – deren Tags lassen sich dann beim Erfassen auswählen.

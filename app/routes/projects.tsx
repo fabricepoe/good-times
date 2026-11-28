@@ -1,7 +1,7 @@
 import { Form, Link, useSearchParams, useSubmit } from "react-router";
 
-import { PlusIcon, SearchIcon } from "~/components/icons";
-import { BudgetBar, PageHeader, btn, input } from "~/components/ui";
+import { PlusIcon } from "~/components/icons";
+import { BudgetBar, PageBody, PageHeader, SearchField, btn, filterSelect } from "~/components/ui";
 import { getDb } from "~/db";
 import { requireUser } from "~/lib/auth.server";
 import { colorDot } from "~/lib/colors";
@@ -93,7 +93,7 @@ export default function ProjectsPage({ loaderData }: Route.ComponentProps) {
     </th>
   );
 
-  const select = "text-label-14 h-9 rounded-base border border-gray-alpha-400 bg-background-100 hover:bg-gray-100";
+  const select = filterSelect;
 
   return (
     <div>
@@ -112,26 +112,17 @@ export default function ProjectsPage({ loaderData }: Route.ComponentProps) {
         }
       />
 
-      <div className="px-8 py-6">
+      <PageBody>
         <Form method="get" onChange={(e) => submit(e.currentTarget, { replace: true })} className="flex flex-col gap-3">
           {params.get("sort") && <input type="hidden" name="sort" value={sort} />}
           {params.get("dir") && <input type="hidden" name="dir" value={dir} />}
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="relative w-full max-w-sm">
-              <SearchIcon className="absolute top-1/2 left-3 -translate-y-1/2 text-gray-900" />
-              <input
-                type="search"
-                name="q"
-                defaultValue={params.get("q") ?? ""}
-                placeholder="Projekte durchsuchen …"
-                aria-label="Projekte durchsuchen"
-                className={`${input} pl-9`}
-              />
-            </label>
-            <span className="text-label-14 text-gray-900">
-              {rows.length} {rows.length === 1 ? "Projekt" : "Projekte"}
-            </span>
-          </div>
+          <SearchField
+            placeholder="Projekte durchsuchen …"
+            defaultValue={params.get("q") ?? ""}
+            count={rows.length}
+            singular="Projekt"
+            plural="Projekte"
+          />
           <div className="flex flex-wrap items-center gap-2">
             <select name="status" defaultValue={params.get("status") ?? ""} aria-label="Status" className={select}>
               <option value="">Aktive Projekte</option>
@@ -220,7 +211,7 @@ export default function ProjectsPage({ loaderData }: Route.ComponentProps) {
             </tbody>
           </table>
         </div>
-      </div>
+      </PageBody>
     </div>
   );
 }
