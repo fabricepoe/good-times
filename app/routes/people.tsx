@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { data, Link, useFetcher } from "react-router";
+import { data, Link, useFetcher, useSearchParams } from "react-router";
 
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "~/components/icons";
 import { ErrorBox, Field, PageHeader, btn, input } from "~/components/ui";
@@ -32,7 +32,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 }
 
 /** Spalten der Mitarbeitertabelle. */
-const GRID = "grid grid-cols-[1.3fr_1.6fr_6.5rem_1.2fr_6rem_6rem_9rem_13.5rem] gap-4";
+const GRID = "grid min-w-[1100px] grid-cols-[1.3fr_1.6fr_6.5rem_1.2fr_6rem_6rem_9rem_13.5rem] gap-4";
 
 export async function action({ request }: Route.ActionArgs) {
   const user = await requireUser(request);
@@ -51,6 +51,8 @@ type TeamRow = Data["teams"][number];
 
 export default function PeoplePage({ loaderData }: Route.ComponentProps) {
   const { users, teams, canManage, currentUserId, week } = loaderData;
+  const [params] = useSearchParams();
+  const tab = params.get("tab") === "teams" ? "teams" : "mitarbeiter";
   const [newUser, setNewUser] = useState(false);
   const [newTeam, setNewTeam] = useState(false);
   const activeTeams = teams.filter((t) => !t.archived);
@@ -61,20 +63,43 @@ export default function PeoplePage({ loaderData }: Route.ComponentProps) {
       <PageHeader
         title="Mitarbeiter & Teams"
         actions={
-          canManage && (
-            <>
-              <button type="button" onClick={() => setNewTeam(true)} className={btn.secondary}>
-                <PlusIcon size={14} />
-                Neues Team
-              </button>
-              <button type="button" onClick={() => setNewUser(true)} className={btn.primary}>
-                <PlusIcon size={14} />
-                Neuer Mitarbeiter
-              </button>
-            </>
-          )
+          canManage &&
+          (tab === "teams" ? (
+            <button type="button" onClick={() => setNewTeam(true)} className={btn.primary}>
+              <PlusIcon size={14} />
+              Neues Team
+            </button>
+          ) : (
+            <button type="button" onClick={() => setNewUser(true)} className={btn.primary}>
+              <PlusIcon size={14} />
+              Neuer Mitarbeiter
+            </button>
+          ))
         }
-      />
+      >
+        <nav className="-mb-px flex gap-1" aria-label="Bereiche">
+          {(
+            [
+              ["mitarbeiter", "Mitarbeiter", users.filter((u) => u.active).length],
+              ["teams", "Teams", teams.filter((t) => !t.archived).length],
+            ] as const
+          ).map(([key, label, count]) => (
+            <Link
+              key={key}
+              to={key === "teams" ? "?tab=teams" : week.isCurrent ? "?" : `?woche=${week.from}`}
+              aria-current={tab === key ? "page" : undefined}
+              className={`text-label-14 flex items-center gap-2 rounded-t-base border border-b-0 px-4 py-2.5 ${
+                tab === key
+                  ? "border-gray-alpha-400 bg-background-100 font-medium text-gray-1000"
+                  : "border-transparent text-gray-900 hover:text-gray-1000"
+              }`}
+            >
+              {label}
+              <span className="text-label-12 rounded-full bg-gray-200 px-1.5 text-gray-900">{count}</span>
+            </Link>
+          ))}
+        </nav>
+      </PageHeader>
 
       <div className="mx-auto flex max-w-7xl flex-col gap-10 px-8 py-6">
         {!canManage && (
@@ -82,6 +107,7 @@ export default function PeoplePage({ loaderData }: Route.ComponentProps) {
         )}
 
         {/* Mitarbeiter */}
+        {tab === "mitarbeiter" && (
         <section>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-heading-20">Mitarbeiter</h2>
@@ -115,7 +141,8 @@ export default function PeoplePage({ loaderData }: Route.ComponentProps) {
               <UserEditor teams={activeTeams} onDone={() => setNewUser(false)} />
             </div>
           )}
-          <div className="material-base mt-3 divide-y divide-gray-alpha-400">
+          {/* Bei schmalem Fenster horizontal scrollen statt quetschen. */}
+          <div className="material-base mt-3 divide-y divide-gray-alpha-400 overflow-x-auto">
             <div className={`${GRID} text-label-13 bg-background-200 px-4 py-3 text-gray-900`}>
               <span>Name</span>
               <span>E-Mail</span>
@@ -138,8 +165,10 @@ export default function PeoplePage({ loaderData }: Route.ComponentProps) {
             ))}
           </div>
         </section>
+        )}
 
         {/* Teams */}
+        {tab === "teams" && (
         <section>
           <h2 className="text-heading-20">Teams</h2>
           <p className="text-copy-14 mt-1 text-gray-900">
@@ -161,6 +190,7 @@ export default function PeoplePage({ loaderData }: Route.ComponentProps) {
             )}
           </div>
         </section>
+        )}
       </div>
     </div>
   );
