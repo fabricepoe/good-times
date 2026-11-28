@@ -14,12 +14,8 @@
 		{
 			"binding": "DB",
 			"database_name": "good-times",
-			/**
-			 * Platzhalter für die lokale Entwicklung. Vor dem ersten Deployment die
-			 * Datenbank in der EU anlegen und die echte ID hier eintragen:
-			 *   npx wrangler d1 create good-times --jurisdiction eu
-			 */
-			"database_id": "00000000-0000-0000-0000-000000000000",
+			// Angelegt mit `wrangler d1 create good-times --jurisdiction eu` (Region EEUR).
+			"database_id": "b84c4a7f-213b-4242-a899-39bd397c69c7",
 			"migrations_dir": "drizzle"
 		}
 	]
