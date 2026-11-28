@@ -348,7 +348,20 @@ Rückwirkende Satzänderungen und die globale Sperre spielen zusammen: Eine Satz
 
 ---
 
-## 9. Später (nach dem MVP)
+## 9. Technische Schuld (aus Code-Review vom 28.11.2026)
+
+Bewusst für nach dem MVP zurückgestellt:
+
+| # | Thema | Auswirkung | Lösungsidee |
+|---|---|---|---|
+| 1 | **Entwicklungs-Login:** Ohne Anmeldung gilt der erste Admin, `/dev-user` erlaubt freien Nutzerwechsel | Kritisch, sobald echte Daten drin sind | Mit dem Login (3.10) ersetzen; Fallback auf Admin entfernen |
+| 2 | **Projektliste/Kundenliste summieren alle Zeiteinträge** bei jedem Aufruf | Wächst mit der Datenmenge; nach 1–2 Jahren langsamer und teurer (D1-Lesekontingent) | Erst filtern, dann summieren; langfristig Summen pro Projekt mitführen |
+| 3 | **Gleichzeitiges Bearbeiten** (Projekt, Eintrag) überschreibt still – letzte Änderung gewinnt | Selten; kann z. B. Sätze unbemerkt zurücksetzen | Versionsprüfung beim Speichern („wurde inzwischen geändert“) |
+| 4 | **Kundennamen** ohne Eindeutigkeitsregel in der Datenbank | Gleichzeitiges Anlegen kann Duplikate erzeugen | Eindeutigen Index per Migration ergänzen |
+
+Bereits behoben (28.11.2026): atomare Batches für Projekte, Einträge, Teams; Team-Abgleich mit zwei Abfragen statt einer pro Projekt; freundliche Meldungen statt Fehler 500 bei parallelen Timer-Starts und doppelten Namen.
+
+## 10. Später (nach dem MVP)
 
 - SSO und Login-Ausbau
 - Dark Mode

@@ -4,7 +4,8 @@ import { getDb, schema } from "~/db";
 import type { CurrentUser } from "~/lib/auth.server";
 import { PROJECT_COLORS } from "~/lib/colors";
 import { amountCents, parseEuroToCents, parseHoursToMinutes } from "~/lib/money";
-import { teamUserIdsForProject } from "~/lib/people.server";
+import { isForeignKeyViolation, runBatch } from "~/db/batch";
+import { teamUserIdsForTeams } from "~/lib/people.server";
 
 const { clients, projectMembers, projectTagCategories, projectTeams, projects, tagCategories, tags, teams, timeEntries, timeEntryTags, users } = schema;
 
@@ -478,31 +479,32 @@ async function validateProject(db: Db, input: ProjectInput) {
   }
 }
 
-async function writeRelations(db: Db, projectId: string, input: ProjectInput) {
-  // Teams speichern, dann Mitglieder = einzeln Zugewiesene ∪ aktive Team-Mitglieder.
-  await db.delete(projectTeams).where(eq(projectTeams.projectId, projectId));
-  if (input.teamIds.length > 0) {
-    await db.insert(projectTeams).values(input.teamIds.map((teamId) => ({ projectId, teamId })));
-  }
+/**
+ * Anweisungen, die Teams, Mitglieder und Tag-Kategorien eines Projekts setzen.
+ * Werden zusammen mit dem Projekt in EINEM Batch ausgeführt (atomar).
+ * Mitglieder = einzeln Zugewiesene ∪ aktive Mitglieder der gewählten Teams.
+ */
+function relationStatements(db: Db, projectId: string, input: ProjectInput, teamUserIds: string[]) {
   const direct = new Set(input.directUserIds);
-  const effective = new Set([...direct, ...(await teamUserIdsForProject(db, projectId))]);
-  await db.delete(projectMembers).where(eq(projectMembers.projectId, projectId));
-  if (effective.size > 0) {
-    await db.insert(projectMembers).values(
-      [...effective].map((userId) => ({
-        projectId,
-        userId,
-        direct: direct.has(userId),
-        hourlyRateCents: input.rates[userId] ?? null,
-      })),
-    );
-  }
-  await db.delete(projectTagCategories).where(eq(projectTagCategories.projectId, projectId));
-  if (input.categoryIds.length > 0) {
-    await db
-      .insert(projectTagCategories)
-      .values(input.categoryIds.map((categoryId) => ({ projectId, categoryId })));
-  }
+  const effective = [...new Set([...direct, ...teamUserIds])];
+  return [
+    db.delete(projectTeams).where(eq(projectTeams.projectId, projectId)),
+    input.teamIds.length > 0 &&
+      db.insert(projectTeams).values(input.teamIds.map((teamId) => ({ projectId, teamId }))),
+    db.delete(projectMembers).where(eq(projectMembers.projectId, projectId)),
+    effective.length > 0 &&
+      db.insert(projectMembers).values(
+        effective.map((userId) => ({
+          projectId,
+          userId,
+          direct: direct.has(userId),
+          hourlyRateCents: input.rates[userId] ?? null,
+        })),
+      ),
+    db.delete(projectTagCategories).where(eq(projectTagCategories.projectId, projectId)),
+    input.categoryIds.length > 0 &&
+      db.insert(projectTagCategories).values(input.categoryIds.map((categoryId) => ({ projectId, categoryId }))),
+  ];
 }
 
 function projectValues(input: ProjectInput) {
@@ -526,12 +528,13 @@ export async function createProject(db: Db, actor: CurrentUser, input: ProjectIn
     input = { ...input, directUserIds: [...input.directUserIds, actor.id] };
   }
   await validateProject(db, input);
-  const [row] = await db
-    .insert(projects)
-    .values({ ...projectValues(input), createdBy: actor.id })
-    .returning({ id: projects.id });
-  await writeRelations(db, row.id, input);
-  return row.id;
+  const id = crypto.randomUUID();
+  const teamUserIds = await teamUserIdsForTeams(db, input.teamIds);
+  await runBatch(db, [
+    db.insert(projects).values({ id, ...projectValues(input), createdBy: actor.id }),
+    ...relationStatements(db, id, input, teamUserIds),
+  ]);
+  return id;
 }
 
 async function loadEditableProject(db: Db, actor: CurrentUser, id: string) {
@@ -546,8 +549,11 @@ async function loadEditableProject(db: Db, actor: CurrentUser, id: string) {
 export async function updateProject(db: Db, actor: CurrentUser, id: string, input: ProjectInput) {
   await loadEditableProject(db, actor, id);
   await validateProject(db, input);
-  await db.update(projects).set(projectValues(input)).where(eq(projects.id, id));
-  await writeRelations(db, id, input);
+  const teamUserIds = await teamUserIdsForTeams(db, input.teamIds);
+  await runBatch(db, [
+    db.update(projects).set(projectValues(input)).where(eq(projects.id, id)),
+    ...relationStatements(db, id, input, teamUserIds),
+  ]);
 }
 
 export async function setProjectArchived(db: Db, actor: CurrentUser, id: string, archived: boolean) {
@@ -566,7 +572,15 @@ export async function deleteProject(db: Db, actor: CurrentUser, id: string) {
     .where(eq(timeEntries.projectId, id))
     .get();
   if (entry) throw new ProjectError("Projekte mit Zeiteinträgen können nur archiviert, nicht gelöscht werden.");
-  await db.delete(projects).where(eq(projects.id, id));
+  try {
+    await db.delete(projects).where(eq(projects.id, id));
+  } catch (error) {
+    // Jemand hat genau jetzt einen Eintrag angelegt.
+    if (isForeignKeyViolation(error)) {
+      throw new ProjectError("Projekte mit Zeiteinträgen können nur archiviert, nicht gelöscht werden.");
+    }
+    throw error;
+  }
 }
 
 /* -------------------------------------------------------------------------- */

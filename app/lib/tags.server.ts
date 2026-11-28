@@ -1,6 +1,7 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 
 import { getDb, schema } from "~/db";
+import { isUniqueViolation } from "~/db/batch";
 import type { CurrentUser } from "~/lib/auth.server";
 
 const { projectTagCategories, tagCategories, tags, timeEntryTags } = schema;
@@ -120,6 +121,16 @@ async function assertCategory(db: Db, id: string) {
 }
 
 export async function handleTagAction(db: Db, actor: CurrentUser, form: FormData) {
+  try {
+    await runTagAction(db, actor, form);
+  } catch (error) {
+    // Paralleles Anlegen mit gleichem Namen: freundlich melden statt Fehler 500.
+    if (isUniqueViolation(error)) throw new TagError("Diesen Namen gibt es schon.");
+    throw error;
+  }
+}
+
+async function runTagAction(db: Db, actor: CurrentUser, form: FormData) {
   assertAdmin(actor);
   const intent = String(form.get("intent") ?? "");
   const id = String(form.get("id") ?? "");

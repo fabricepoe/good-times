@@ -20,6 +20,7 @@ import {
   minutesToTime,
   timeToMinutes,
 } from "~/lib/dates";
+import { isUniqueViolation, runBatch } from "~/db/batch";
 import { elapsedMinutes } from "~/lib/format";
 import type { TagOption } from "~/lib/tags.server";
 
@@ -390,48 +391,52 @@ async function loadEditable(db: Db, actor: CurrentUser, id: string) {
   return entry;
 }
 
-async function replaceTags(db: Db, entryId: string, tagIds: string[]) {
-  await db.delete(timeEntryTags).where(eq(timeEntryTags.timeEntryId, entryId));
-  if (tagIds.length > 0) {
-    await db.insert(timeEntryTags).values(tagIds.map((tagId) => ({ timeEntryId: entryId, tagId })));
-  }
+/** Anweisungen, die die Tags eines Eintrags ersetzen (für einen Batch). */
+function tagStatements(db: Db, entryId: string, tagIds: string[]) {
+  return [
+    db.delete(timeEntryTags).where(eq(timeEntryTags.timeEntryId, entryId)),
+    tagIds.length > 0 && db.insert(timeEntryTags).values(tagIds.map((tagId) => ({ timeEntryId: entryId, tagId }))),
+  ];
 }
 
-/** Stoppt einen laufenden Timer der Person und schreibt die Zeit gut. */
-async function stopRunningTimer(db: Db, userId: string, actorId: string, now: Date) {
+/**
+ * Anweisung, die den laufenden Timer der Person stoppt und die Zeit gutschreibt
+ * (oder null, wenn keiner läuft). Die Bedingung auf `timerStartedAt` sorgt
+ * dafür, dass ein parallel schon gestoppter Timer nicht doppelt gezählt wird.
+ */
+async function stopTimerStatement(db: Db, userId: string, actorId: string, now: Date) {
+  // Rückgabe verpackt in { query }, sonst würde `await` die Abfrage sofort ausführen.
   const running = await db
     .select()
     .from(timeEntries)
     .where(and(eq(timeEntries.userId, userId), isNotNull(timeEntries.timerStartedAt)))
     .get();
-  if (!running?.timerStartedAt) return;
+  if (!running?.timerStartedAt) return { query: null };
   // Mindestens 1 Minute, damit kein leerer Eintrag entsteht.
   const durationMinutes = Math.min(
     MAX_MINUTES,
-    Math.max(
-      1,
-      running.durationMinutes + elapsedMinutes(running.timerStartedAt.getTime(), now.getTime()),
-    ),
+    Math.max(1, running.durationMinutes + elapsedMinutes(running.timerStartedAt.getTime(), now.getTime())),
   );
-  await db
-    .update(timeEntries)
-    .set({
-      durationMinutes,
-      endTime: running.startTime
-        ? minutesToTime(timeToMinutes(running.startTime) + durationMinutes)
-        : running.endTime,
-      timerStartedAt: null,
-      updatedAt: now,
-      updatedBy: actorId,
-    })
-    .where(eq(timeEntries.id, running.id));
+  return {
+    query: db
+      .update(timeEntries)
+      .set({
+        durationMinutes,
+        endTime: running.startTime ? minutesToTime(timeToMinutes(running.startTime) + durationMinutes) : running.endTime,
+        timerStartedAt: null,
+        updatedAt: now,
+        updatedBy: actorId,
+      })
+      .where(and(eq(timeEntries.id, running.id), eq(timeEntries.timerStartedAt, running.timerStartedAt))),
+  };
 }
 
 export async function createEntry(db: Db, actor: CurrentUser, raw: EntryInput) {
   const input = await validate(db, actor, raw, { allowZero: false });
-  const [row] = await db
-    .insert(timeEntries)
-    .values({
+  const id = crypto.randomUUID();
+  await runBatch(db, [
+    db.insert(timeEntries).values({
+      id,
       userId: input.userId,
       projectId: input.projectId,
       date: input.date,
@@ -440,10 +445,10 @@ export async function createEntry(db: Db, actor: CurrentUser, raw: EntryInput) {
       endTime: input.endTime,
       note: input.note,
       createdBy: actor.id,
-    })
-    .returning({ id: timeEntries.id });
-  await replaceTags(db, row.id, input.tagIds);
-  return row.id;
+    }),
+    ...tagStatements(db, id, input.tagIds),
+  ]);
+  return id;
 }
 
 export async function updateEntry(db: Db, actor: CurrentUser, id: string, raw: EntryInput) {
@@ -454,20 +459,22 @@ export async function updateEntry(db: Db, actor: CurrentUser, id: string, raw: E
     { ...raw, userId: existing.userId },
     { allowZero: existing.timerStartedAt !== null },
   );
-  await db
-    .update(timeEntries)
-    .set({
-      projectId: input.projectId,
-      date: input.date,
-      durationMinutes: input.durationMinutes,
-      startTime: input.startTime,
-      endTime: input.endTime,
-      note: input.note,
-      updatedAt: new Date(),
-      updatedBy: actor.id,
-    })
-    .where(eq(timeEntries.id, id));
-  await replaceTags(db, id, input.tagIds);
+  await runBatch(db, [
+    db
+      .update(timeEntries)
+      .set({
+        projectId: input.projectId,
+        date: input.date,
+        durationMinutes: input.durationMinutes,
+        startTime: input.startTime,
+        endTime: input.endTime,
+        note: input.note,
+        updatedAt: new Date(),
+        updatedBy: actor.id,
+      })
+      .where(eq(timeEntries.id, id)),
+    ...tagStatements(db, id, input.tagIds),
+  ]);
 }
 
 export async function deleteEntry(db: Db, actor: CurrentUser, id: string) {
@@ -525,42 +532,47 @@ export async function startTimer(db: Db, actor: CurrentUser, raw: EntryInput, id
     raw = { ...raw, userId: existing.userId };
   }
   const input = await validate(db, actor, { ...raw, endTime: null }, { allowZero: true });
-  await stopRunningTimer(db, input.userId, actor.id, now);
+  const { query: stop } = await stopTimerStatement(db, input.userId, actor.id, now);
+  const entryId = id ?? crypto.randomUUID();
 
-  if (id) {
-    await db
-      .update(timeEntries)
-      .set({
+  const write = id
+    ? db
+        .update(timeEntries)
+        .set({
+          projectId: input.projectId,
+          date: input.date,
+          durationMinutes: input.durationMinutes,
+          startTime: input.startTime,
+          endTime: null,
+          note: input.note,
+          timerStartedAt: now,
+          updatedAt: now,
+          updatedBy: actor.id,
+        })
+        .where(eq(timeEntries.id, id))
+    : db.insert(timeEntries).values({
+        id: entryId,
+        userId: input.userId,
         projectId: input.projectId,
         date: input.date,
         durationMinutes: input.durationMinutes,
         startTime: input.startTime,
-        endTime: null,
         note: input.note,
         timerStartedAt: now,
-        updatedAt: now,
-        updatedBy: actor.id,
-      })
-      .where(eq(timeEntries.id, id));
-    await replaceTags(db, id, input.tagIds);
-    return id;
-  }
+        createdBy: actor.id,
+      });
 
-  const [row] = await db
-    .insert(timeEntries)
-    .values({
-      userId: input.userId,
-      projectId: input.projectId,
-      date: input.date,
-      durationMinutes: input.durationMinutes,
-      startTime: input.startTime,
-      note: input.note,
-      timerStartedAt: now,
-      createdBy: actor.id,
-    })
-    .returning({ id: timeEntries.id });
-  await replaceTags(db, row.id, input.tagIds);
-  return row.id;
+  try {
+    // Alten Timer stoppen und neuen starten in EINER Transaktion.
+    await runBatch(db, [stop, write, ...tagStatements(db, entryId, input.tagIds)]);
+  } catch (error) {
+    // Parallel wurde schon ein Timer gestartet (z. B. Doppelklick, zweiter Tab).
+    if (isUniqueViolation(error)) {
+      throw new EntryError("Es läuft bereits ein Timer. Bitte die Seite neu laden.");
+    }
+    throw error;
+  }
+  return entryId;
 }
 
 export async function stopTimer(db: Db, actor: CurrentUser, id: string) {
@@ -569,5 +581,6 @@ export async function stopTimer(db: Db, actor: CurrentUser, id: string) {
   if (actor.role !== "admin" && entry.userId !== actor.id) {
     throw new EntryError("Du kannst nur deine eigenen Timer stoppen.");
   }
-  await stopRunningTimer(db, entry.userId, actor.id, new Date());
+  const { query } = await stopTimerStatement(db, entry.userId, actor.id, new Date());
+  await runBatch(db, [query]);
 }

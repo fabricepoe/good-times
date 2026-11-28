@@ -1,9 +1,10 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import { getDb, schema } from "~/db";
+import { isUniqueViolation, runBatch } from "~/db/batch";
 import type { CurrentUser } from "~/lib/auth.server";
 
-const { projectMembers, projectTeams, teamMembers, teams, users } = schema;
+const { projectTeams, teamMembers, teams, users } = schema;
 
 type Db = ReturnType<typeof getDb>;
 
@@ -13,47 +14,47 @@ export class PeopleError extends Error {}
 /* Projekt-Mitglieder aus Teams ableiten                                      */
 /* -------------------------------------------------------------------------- */
 
-/** Aktive Mitglieder der aktiven Teams eines Projekts. */
-export async function teamUserIdsForProject(db: Db, projectId: string) {
+/** Aktive Mitglieder der angegebenen (aktiven) Teams. */
+export async function teamUserIdsForTeams(db: Db, teamIds: string[]) {
+  if (teamIds.length === 0) return [];
   const rows = await db
     .selectDistinct({ userId: teamMembers.userId })
-    .from(projectTeams)
-    .innerJoin(teams, eq(projectTeams.teamId, teams.id))
-    .innerJoin(teamMembers, eq(teamMembers.teamId, teams.id))
+    .from(teamMembers)
+    .innerJoin(teams, eq(teamMembers.teamId, teams.id))
     .innerJoin(users, eq(users.id, teamMembers.userId))
-    .where(and(eq(projectTeams.projectId, projectId), isNull(teams.archivedAt), eq(users.active, true)));
+    .where(and(inArray(teamMembers.teamId, teamIds), isNull(teams.archivedAt), eq(users.active, true)));
   return rows.map((r) => r.userId);
 }
 
 /**
- * Gleicht die Projekt-Mitglieder mit den Teams ab: Team-Mitglieder kommen
- * hinzu (direct = false), wer nur über ein Team drin war und es verlassen hat,
- * fliegt raus. Einzeln zugewiesene Personen bleiben unberührt.
+ * Zwei Anweisungen, die ALLE Projekte mit ihren Teams abgleichen – unabhängig
+ * davon, wie viele Projekte betroffen sind (kein Abfrage-Limit-Problem):
+ * 1. Aktive Mitglieder aktiver Projekt-Teams hinzufügen (direct = false).
+ * 2. Nur-über-Team-Zugewiesene entfernen, die kein passendes Team mehr haben.
+ * Einzeln Zugewiesene (direct = true) bleiben unberührt.
  */
-export async function syncProjectMembers(db: Db, projectId: string) {
-  const teamUsers = new Set(await teamUserIdsForProject(db, projectId));
-  const existing = await db.select().from(projectMembers).where(eq(projectMembers.projectId, projectId));
-  const existingIds = new Set(existing.map((m) => m.userId));
-
-  const toAdd = [...teamUsers].filter((id) => !existingIds.has(id));
-  if (toAdd.length > 0) {
-    await db.insert(projectMembers).values(toAdd.map((userId) => ({ projectId, userId, direct: false })));
-  }
-  const toRemove = existing.filter((m) => !m.direct && !teamUsers.has(m.userId)).map((m) => m.userId);
-  if (toRemove.length > 0) {
-    await db
-      .delete(projectMembers)
-      .where(and(eq(projectMembers.projectId, projectId), inArray(projectMembers.userId, toRemove)));
-  }
-}
-
-async function syncProjectsOfTeams(db: Db, teamIds: string[]) {
-  if (teamIds.length === 0) return;
-  const rows = await db
-    .selectDistinct({ projectId: projectTeams.projectId })
-    .from(projectTeams)
-    .where(inArray(projectTeams.teamId, teamIds));
-  for (const r of rows) await syncProjectMembers(db, r.projectId);
+export function teamSyncStatements(db: Db) {
+  return [
+    db.run(sql`
+      INSERT OR IGNORE INTO project_members (project_id, user_id, direct)
+      SELECT DISTINCT pt.project_id, tm.user_id, 0
+      FROM project_teams pt
+      JOIN teams t ON t.id = pt.team_id AND t.archived_at IS NULL
+      JOIN team_members tm ON tm.team_id = t.id
+      JOIN users u ON u.id = tm.user_id AND u.active = 1
+    `),
+    db.run(sql`
+      DELETE FROM project_members
+      WHERE direct = 0 AND NOT EXISTS (
+        SELECT 1
+        FROM project_teams pt
+        JOIN teams t ON t.id = pt.team_id AND t.archived_at IS NULL
+        JOIN team_members tm ON tm.team_id = t.id AND tm.user_id = project_members.user_id
+        JOIN users u ON u.id = tm.user_id AND u.active = 1
+        WHERE pt.project_id = project_members.project_id
+      )
+    `),
+  ];
 }
 
 /* -------------------------------------------------------------------------- */
@@ -105,6 +106,16 @@ export async function listTeamsForAssignment(db: Db) {
 /* Schreiben (nur Admins, PRD 3.9)                                            */
 /* -------------------------------------------------------------------------- */
 
+/** Verletzt ein paralleler Vorgang eine Eindeutigkeitsregel, freundlich melden statt Fehler 500. */
+async function uniqueGuard(message: string, fn: () => Promise<void>) {
+  try {
+    await fn();
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new PeopleError(message);
+    throw error;
+  }
+}
+
 function assertAdmin(actor: CurrentUser) {
   if (actor.role !== "admin") throw new PeopleError("Nur Admins können Mitarbeiter und Teams verwalten.");
 }
@@ -116,17 +127,20 @@ function requiredText(form: FormData, key: string, label: string, max = 200) {
   return v;
 }
 
-async function setUserTeams(db: Db, userId: string, teamIds: string[]) {
-  const before = await db.select({ teamId: teamMembers.teamId }).from(teamMembers).where(eq(teamMembers.userId, userId));
-  await db.delete(teamMembers).where(eq(teamMembers.userId, userId));
-  if (teamIds.length > 0) await db.insert(teamMembers).values(teamIds.map((teamId) => ({ teamId, userId })));
-  await syncProjectsOfTeams(db, [...new Set([...before.map((b) => b.teamId), ...teamIds])]);
+/** Team-Zuordnung einer Person ersetzen (für einen Batch). */
+function userTeamStatements(db: Db, userId: string, teamIds: string[]) {
+  return [
+    db.delete(teamMembers).where(eq(teamMembers.userId, userId)),
+    teamIds.length > 0 && db.insert(teamMembers).values(teamIds.map((teamId) => ({ teamId, userId }))),
+  ];
 }
 
-async function setTeamMembers(db: Db, teamId: string, userIds: string[]) {
-  await db.delete(teamMembers).where(eq(teamMembers.teamId, teamId));
-  if (userIds.length > 0) await db.insert(teamMembers).values(userIds.map((userId) => ({ teamId, userId })));
-  await syncProjectsOfTeams(db, [teamId]);
+/** Mitglieder eines Teams ersetzen (für einen Batch). */
+function teamMemberStatements(db: Db, teamId: string, userIds: string[]) {
+  return [
+    db.delete(teamMembers).where(eq(teamMembers.teamId, teamId)),
+    userIds.length > 0 && db.insert(teamMembers).values(userIds.map((userId) => ({ teamId, userId }))),
+  ];
 }
 
 async function assertUniqueEmail(db: Db, email: string, exceptId?: string) {
@@ -170,17 +184,27 @@ export async function handlePeopleAction(db: Db, actor: CurrentUser, form: FormD
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new PeopleError("Bitte eine gültige E-Mail-Adresse eingeben.");
       const role = form.get("role") === "admin" ? "admin" : "member";
       await assertUniqueEmail(db, email, intent === "update-user" ? id : undefined);
-      let userId = id;
       if (intent === "create-user") {
-        const [row] = await db.insert(users).values({ name, email, role }).returning({ id: users.id });
-        userId = row.id;
+        const userId = crypto.randomUUID();
+        await uniqueGuard("Die E-Mail ist schon vergeben.", () =>
+          runBatch(db, [
+            db.insert(users).values({ id: userId, name, email, role }),
+            ...userTeamStatements(db, userId, teamIds),
+            ...teamSyncStatements(db),
+          ]),
+        );
       } else {
         const existing = await db.select().from(users).where(eq(users.id, id)).get();
         if (!existing) throw new PeopleError("Diese Person existiert nicht mehr.");
         if (existing.role === "admin" && role !== "admin") await assertAnotherActiveAdmin(db, id);
-        await db.update(users).set({ name, email, role }).where(eq(users.id, id));
+        await uniqueGuard("Die E-Mail ist schon vergeben.", () =>
+          runBatch(db, [
+            db.update(users).set({ name, email, role }).where(eq(users.id, id)),
+            ...userTeamStatements(db, id, teamIds),
+            ...teamSyncStatements(db),
+          ]),
+        );
       }
-      await setUserTeams(db, userId, teamIds);
       return;
     }
     case "deactivate-user":
@@ -191,33 +215,35 @@ export async function handlePeopleAction(db: Db, actor: CurrentUser, form: FormD
         if (id === actor.id) throw new PeopleError("Du kannst dich nicht selbst deaktivieren.");
         if (existing.role === "admin") await assertAnotherActiveAdmin(db, id);
       }
-      await db.update(users).set({ active: intent === "activate-user" }).where(eq(users.id, id));
-      // Team-Zuweisungen in Projekten neu berechnen (deaktivierte fallen aus Teams heraus).
-      const memberships = await db.select({ teamId: teamMembers.teamId }).from(teamMembers).where(eq(teamMembers.userId, id));
-      await syncProjectsOfTeams(db, memberships.map((m) => m.teamId));
+      // Deaktivierte fallen aus Team-Zuweisungen in Projekten heraus (und kommen beim Aktivieren zurück).
+      await runBatch(db, [
+        db.update(users).set({ active: intent === "activate-user" }).where(eq(users.id, id)),
+        ...teamSyncStatements(db),
+      ]);
       return;
     }
     case "create-team":
     case "update-team": {
       const name = requiredText(form, "name", "einen Teamnamen", 80);
       await assertUniqueTeam(db, name, intent === "update-team" ? id : undefined);
-      let teamId = id;
-      if (intent === "create-team") {
-        const [row] = await db.insert(teams).values({ name }).returning({ id: teams.id });
-        teamId = row.id;
-      } else {
-        await db.update(teams).set({ name }).where(eq(teams.id, id));
-      }
-      await setTeamMembers(db, teamId, memberIds);
+      const teamId = intent === "create-team" ? crypto.randomUUID() : id;
+      await uniqueGuard(`Ein Team „${name}“ gibt es schon.`, () =>
+        runBatch(db, [
+          intent === "create-team"
+            ? db.insert(teams).values({ id: teamId, name })
+            : db.update(teams).set({ name }).where(eq(teams.id, id)),
+          ...teamMemberStatements(db, teamId, memberIds),
+          ...teamSyncStatements(db),
+        ]),
+      );
       return;
     }
     case "archive-team":
     case "unarchive-team": {
-      await db
-        .update(teams)
-        .set({ archivedAt: intent === "archive-team" ? new Date() : null })
-        .where(eq(teams.id, id));
-      await syncProjectsOfTeams(db, [id]);
+      await runBatch(db, [
+        db.update(teams).set({ archivedAt: intent === "archive-team" ? new Date() : null }).where(eq(teams.id, id)),
+        ...teamSyncStatements(db),
+      ]);
       return;
     }
     default:
