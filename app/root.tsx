@@ -7,6 +7,9 @@ import {
   ScrollRestoration,
 } from "react-router";
 
+import { useEffect } from "react";
+
+import { installReloadOnStaleAssets } from "~/lib/reload";
 import type { Route } from "./+types/root";
 import "./app.css";
 
@@ -29,6 +32,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
+  // Nach einem Deployment: fehlende alte Skript-Dateien → Seite einmal neu laden.
+  useEffect(() => installReloadOnStaleAssets(), []);
   return <Outlet />;
 }
 

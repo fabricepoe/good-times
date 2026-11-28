@@ -30,7 +30,8 @@ export async function teamUserIdsForTeams(db: Db, teamIds: string[]) {
  * Zwei Anweisungen, die ALLE Projekte mit ihren Teams abgleichen – unabhängig
  * davon, wie viele Projekte betroffen sind (kein Abfrage-Limit-Problem):
  * 1. Aktive Mitglieder aktiver Projekt-Teams hinzufügen (direct = false).
- * 2. Nur-über-Team-Zugewiesene entfernen, die kein passendes Team mehr haben.
+ * 2. Nur-über-Team-Zugewiesene entfernen, die kein passendes Team mehr haben
+ *    (nur aktive Personen – Zuordnungen Deaktivierter bleiben ausgeblendet erhalten).
  * Einzeln Zugewiesene (direct = true) bleiben unberührt.
  */
 export function teamSyncStatements(db: Db) {
@@ -45,7 +46,10 @@ export function teamSyncStatements(db: Db) {
     `),
     db.run(sql`
       DELETE FROM project_members
-      WHERE direct = 0 AND NOT EXISTS (
+      WHERE direct = 0
+        -- Deaktivierte bleiben (ausgeblendet) erhalten, damit ihre Sätze für alte Einträge gelten.
+        AND EXISTS (SELECT 1 FROM users u0 WHERE u0.id = project_members.user_id AND u0.active = 1)
+        AND NOT EXISTS (
         SELECT 1
         FROM project_teams pt
         JOIN teams t ON t.id = pt.team_id AND t.archived_at IS NULL
@@ -249,4 +253,49 @@ export async function handlePeopleAction(db: Db, actor: CurrentUser, form: FormD
     default:
       throw new PeopleError("Unbekannte Aktion.");
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Eigenes Konto (Seite „Einstellungen“) – derselbe Datensatz wie unter        */
+/* „Mitarbeiter & Teams“, Änderungen wirken überall.                          */
+/* -------------------------------------------------------------------------- */
+
+export async function getOwnAccount(db: Db, userId: string) {
+  const user = await db
+    .select({ id: users.id, name: users.name, email: users.email, role: users.role })
+    .from(users)
+    .where(eq(users.id, userId))
+    .get();
+  if (!user) return null;
+  const teamRows = await db
+    .select({ name: teams.name })
+    .from(teamMembers)
+    .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+    .where(and(eq(teamMembers.userId, userId), isNull(teams.archivedAt)))
+    .orderBy(asc(teams.name));
+  return { ...user, teams: teamRows.map((t) => t.name) };
+}
+
+/** Name und E-Mail der angemeldeten Person ändern (Rolle/Teams nur über Admins). */
+export async function updateOwnProfile(db: Db, actor: CurrentUser, form: FormData) {
+  const name = requiredText(form, "name", "einen Namen");
+  const email = requiredText(form, "email", "eine E-Mail-Adresse").toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new PeopleError("Bitte eine gültige E-Mail-Adresse eingeben.");
+  await assertUniqueEmail(db, email, actor.id);
+  await uniqueGuard("Die E-Mail ist schon vergeben.", async () => {
+    await db.update(users).set({ name, email }).where(eq(users.id, actor.id));
+  });
+}
+
+/**
+ * „Account löschen“ = deaktivieren: Die Person kann sich nicht mehr anmelden,
+ * verschwindet aus Auswahllisten und aus Team-Zuweisungen in Projekten.
+ * Zeiteinträge bleiben mit Namen erhalten. Ein Admin kann sie reaktivieren.
+ */
+export async function deactivateOwnAccount(db: Db, actor: CurrentUser) {
+  if (actor.role === "admin") await assertAnotherActiveAdmin(db, actor.id);
+  await runBatch(db, [
+    db.update(users).set({ active: false }).where(eq(users.id, actor.id)),
+    ...teamSyncStatements(db),
+  ]);
 }

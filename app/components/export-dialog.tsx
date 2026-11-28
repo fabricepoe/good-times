@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { CloseIcon } from "~/components/icons";
 import { ErrorBox, btn } from "~/components/ui";
+import { isChunkLoadError, reloadForNewVersion } from "~/lib/reload";
 import { EXPORT_COLUMNS, type ExportColumn, type ExportData, type ExportFormat } from "~/lib/export/types";
 
 const FORMATS: { key: ExportFormat; label: string; hint: string }[] = [
@@ -77,6 +78,15 @@ export function ExportDialog({
       localStorage.setItem(storageKey(projectId), JSON.stringify({ format, columns } satisfies Saved));
       onClose();
     } catch (e) {
+      // Tab war seit einem Deployment offen: Export-Modul der alten Version fehlt.
+      if (isChunkLoadError(e)) {
+        setError(
+          reloadForNewVersion()
+            ? "Es gibt eine neue Version der App – die Seite wird neu geladen. Bitte danach erneut exportieren."
+            : "Der Export konnte nicht geladen werden. Bitte die Seite neu laden.",
+        );
+        return;
+      }
       setError(e instanceof Error ? e.message : "Export fehlgeschlagen.");
     } finally {
       setBusy(false);

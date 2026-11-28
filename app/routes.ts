@@ -11,6 +11,7 @@ export default [
     route("kunden", "routes/clients.tsx"),
     route("mitarbeiter", "routes/people.tsx"),
     route("tags", "routes/tags.tsx"),
+    route("einstellungen", "routes/settings.tsx"),
   ]),
   route("dev-user", "routes/dev-user.tsx"),
 ] satisfies RouteConfig;

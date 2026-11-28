@@ -266,7 +266,12 @@ export async function getProjectDetail(
   if (!project) return null;
 
   const members = await db
-    .select({ userId: users.id, name: users.name, hourlyRateCents: projectMembers.hourlyRateCents })
+    .select({
+      userId: users.id,
+      name: users.name,
+      active: users.active,
+      hourlyRateCents: projectMembers.hourlyRateCents,
+    })
     .from(projectMembers)
     .innerJoin(users, eq(projectMembers.userId, users.id))
     .where(eq(projectMembers.projectId, id))
@@ -353,7 +358,10 @@ export async function getProjectDetail(
     totalMinutes: base.loggedMinutes,
     budgetType: money ? base.budgetType : "none",
     ...(money ? budgetFigures(base) : { budget: null, used: null, left: null, percent: null }),
-    members: members.map((m) => ({ ...m, hourlyRateCents: money ? m.hourlyRateCents : null })),
+    // Deaktivierte nicht als Mitglied anzeigen – ihre Sätze gelten für alte Einträge aber weiter (rateByUser).
+    members: members
+      .filter((m) => m.active)
+      .map((m) => ({ userId: m.userId, name: m.name, hourlyRateCents: money ? m.hourlyRateCents : null })),
     entries,
     byPerson: [...byPerson.values()].sort((a, b) => b.minutes - a.minutes),
   };
@@ -484,23 +492,32 @@ async function validateProject(db: Db, input: ProjectInput) {
  * Werden zusammen mit dem Projekt in EINEM Batch ausgeführt (atomar).
  * Mitglieder = einzeln Zugewiesene ∪ aktive Mitglieder der gewählten Teams.
  */
-function relationStatements(db: Db, projectId: string, input: ProjectInput, teamUserIds: string[]) {
+function relationStatements(
+  db: Db,
+  projectId: string,
+  input: ProjectInput,
+  teamUserIds: string[],
+  /** Zuordnungen deaktivierter Personen, die unverändert erhalten bleiben (Sätze für alte Einträge). */
+  keep: { userId: string; direct: boolean; hourlyRateCents: number | null }[] = [],
+) {
   const direct = new Set(input.directUserIds);
-  const effective = [...new Set([...direct, ...teamUserIds])];
+  const keepIds = new Set(keep.map((k) => k.userId));
+  const effective = [...new Set([...direct, ...teamUserIds])].filter((id) => !keepIds.has(id));
   return [
     db.delete(projectTeams).where(eq(projectTeams.projectId, projectId)),
     input.teamIds.length > 0 &&
       db.insert(projectTeams).values(input.teamIds.map((teamId) => ({ projectId, teamId }))),
     db.delete(projectMembers).where(eq(projectMembers.projectId, projectId)),
-    effective.length > 0 &&
-      db.insert(projectMembers).values(
-        effective.map((userId) => ({
+    effective.length + keep.length > 0 &&
+      db.insert(projectMembers).values([
+        ...effective.map((userId) => ({
           projectId,
           userId,
           direct: direct.has(userId),
           hourlyRateCents: input.rates[userId] ?? null,
         })),
-      ),
+        ...keep.map((k) => ({ projectId, ...k })),
+      ]),
     db.delete(projectTagCategories).where(eq(projectTagCategories.projectId, projectId)),
     input.categoryIds.length > 0 &&
       db.insert(projectTagCategories).values(input.categoryIds.map((categoryId) => ({ projectId, categoryId }))),
@@ -550,9 +567,15 @@ export async function updateProject(db: Db, actor: CurrentUser, id: string, inpu
   await loadEditableProject(db, actor, id);
   await validateProject(db, input);
   const teamUserIds = await teamUserIdsForTeams(db, input.teamIds);
+  // Deaktivierte Personen erscheinen nicht im Formular – ihre Zuordnung samt Satz bleibt trotzdem.
+  const keep = await db
+    .select({ userId: projectMembers.userId, direct: projectMembers.direct, hourlyRateCents: projectMembers.hourlyRateCents })
+    .from(projectMembers)
+    .innerJoin(users, eq(users.id, projectMembers.userId))
+    .where(and(eq(projectMembers.projectId, id), eq(users.active, false)));
   await runBatch(db, [
     db.update(projects).set(projectValues(input)).where(eq(projects.id, id)),
-    ...relationStatements(db, id, input, teamUserIds),
+    ...relationStatements(db, id, input, teamUserIds, keep),
   ]);
 }
 

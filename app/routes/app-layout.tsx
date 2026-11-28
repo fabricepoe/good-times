@@ -77,9 +77,18 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
 
         {/* VORLÄUFIG: Nutzerwechsel für die Entwicklung, bis es einen Login gibt. */}
         <div className="mt-auto flex flex-col items-center gap-1" title="Angemeldet als (Entwicklung)">
-          <div className="text-label-12 flex size-9 items-center justify-center rounded-full bg-gray-1000 font-medium text-white">
+          <NavLink
+            to="/einstellungen"
+            title={`${user.name} – Einstellungen`}
+            aria-label="Einstellungen"
+            className={({ isActive }) =>
+              `text-label-12 flex size-9 items-center justify-center rounded-full bg-gray-1000 font-medium text-white hover:ring-2 hover:ring-gray-400 hover:ring-offset-2 ${
+                isActive ? "ring-2 ring-blue-700 ring-offset-2" : ""
+              }`
+            }
+          >
             {initials(user.name)}
-          </div>
+          </NavLink>
           <select
             aria-label="Nutzer wechseln (Entwicklung)"
             value={user.id}

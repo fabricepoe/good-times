@@ -206,6 +206,13 @@ Das Panel öffnet sich als Seitenpanel von rechts.
 - Deaktivierte Nutzer bleiben in Einträgen und Exporten sichtbar.
 - Mitarbeiter sehen die Seite nur lesend.
 
+### 3.9a Einstellungen (eigenes Konto)
+- Erreichbar über das eigene Namenskürzel unten in der Seitenleiste.
+- **Profil:** Name und E-Mail selbst ändern. Es ist derselbe Datensatz wie unter „Mitarbeiter & Teams“ – Änderungen erscheinen sofort überall (Teams, Projekte, Einträge, Exporte). E-Mails sind eindeutig.
+- **Rolle & Teams:** nur Anzeige; ändern kann das nur ein Admin.
+- **Passwort ändern:** Bereich vorhanden, aktiv mit dem Login (3.10).
+- **Account löschen:** jede Person selbst (der letzte aktive Admin nicht). Löschen = **deaktivieren**: Anmeldung nicht mehr möglich, Person verschwindet aus Auswahllisten, Teams und Projekt-Mitgliederlisten. Zeiteinträge bleiben mit Namen erhalten; Projekt-Zuordnungen samt Stundensätzen bleiben im Hintergrund bestehen, damit Beträge alter Einträge stimmen. Ein Admin kann den Account reaktivieren.
+
 ### 3.10 Authentifizierung
 - **Offen.** Für den MVP wird die einfachste tragfähige Lösung gewählt. Kandidaten:
   - Cloudflare Access mit Google- oder Microsoft-SSO
@@ -333,6 +340,7 @@ settings         locked_until (Datum, nullable), agency_logo, updated_by, update
 | Bezeichnung | „Angebot Nr.“ statt „Externe ID“ (28.11.2026) |
 | Stundensätze | Personen und Sätze getrennt; Modus kein / gleich für alle / individuell (28.11.2026) |
 | Teams | Teams auf eigener Seite; Team im Projekt = alle Mitglieder automatisch dabei (28.11.2026) |
+| Account löschen | = Deaktivieren, Name an Einträgen bleibt; jede Person selbst (28.11.2026) |
 | Lange Timer | Keine Rückfrage bei Timern über Mitternacht oder > 12 h – nicht benötigt (28.11.2026) |
 
 ### Noch offen
@@ -362,6 +370,9 @@ Bewusst für nach dem MVP zurückgestellt:
 Bereits behoben (28.11.2026): atomare Batches für Projekte, Einträge, Teams; Team-Abgleich mit zwei Abfragen statt einer pro Projekt; freundliche Meldungen statt Fehler 500 bei parallelen Timer-Starts und doppelten Namen.
 
 ## 10. Später (nach dem MVP)
+
+- **Vor echten Daten:** Wechsel auf Cloudflare Workers Paid (30 statt 7 Tage Time Travel, keine Tageslimits), tägliches automatisches Backup der D1-Datenbank nach R2 (z. B. 1 Jahr Aufbewahrung) plus regelmäßige Kopie außerhalb von Cloudflare, Zwei-Faktor-Anmeldung für Cloudflare und GitHub
+- Papierkorb für gelöschte Zeiteinträge
 
 - SSO und Login-Ausbau
 - Dark Mode
